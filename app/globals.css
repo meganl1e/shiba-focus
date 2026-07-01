@@ -1,26 +1,100 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fff7ed;
+  --foreground: #44403c; /* stone-700 */
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
-  background: var(--background);
+  /* Warm, cozy cream → peach backdrop. Consistent light theme (no dark flip)
+     so the cute aesthetic stays put. */
+  background: linear-gradient(160deg, #fff7ed 0%, #ffedd5 48%, #fde4cf 100%);
+  background-attachment: fixed;
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  letter-spacing: 0.03em;
+  font-weight: 400;
+}
+
+
+/* Custom paw cursor over the pettable Shiba (see components/ShibaCompanion.tsx). */
+.cursor-paw {
+  cursor:
+    url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='28'%20height='28'%3E%3Cg%20fill='%233f1d07'%3E%3Cellipse%20cx='14'%20cy='18'%20rx='6'%20ry='5'/%3E%3Ccircle%20cx='7'%20cy='11'%20r='2.3'/%3E%3Ccircle%20cx='12'%20cy='8'%20r='2.3'/%3E%3Ccircle%20cx='17'%20cy='8'%20r='2.3'/%3E%3Ccircle%20cx='21'%20cy='11'%20r='2.3'/%3E%3C/g%3E%3C/svg%3E")
+      14 16,
+    pointer;
+}
+
+/* Soft warm glow on hover/focus so the Shiba reads as interactive without
+   resizing (see components/ShibaCompanion.tsx). */
+.pet-glow {
+  transition: filter 200ms ease;
+}
+.pet-glow-on {
+  filter: drop-shadow(0 3px 5px rgba(234, 149, 81, 0.6));
+}
+
+/* Floating hearts when you pet the Shiba (see components/ShibaCompanion.tsx). */
+.pet-heart {
+  position: absolute;
+  font-size: 15px;
+  line-height: 1;
+  animation: pet-heart 900ms ease-out forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes pet-heart {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(1.15);
+    opacity: 0;
+  }
+}
+
+/* Pixel-style confetti burst on task completion (see components/TaskList.tsx). */
+.confetti-piece {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  animation: confetti-pop 1500ms ease-out forwards;
+}
+
+@keyframes confetti-pop {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) rotate(160deg) scale(0.5);
+    opacity: 0;
+  }
+}
+
+/* Respect the OS "reduce motion" preference: neutralize CSS animations and
+   transitions (confetti, pet hearts, the glow fade, the task reorder slide,
+   the thinking dots, the timer's ping, etc.). The Shiba's walking is JS-driven
+   and paused separately in components/ShibaCompanion.tsx. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Shiba Sprite Lab — pick a look</title>
+<style>
+  :root { --bg: #fbeedd; --card: #fff7ec; --ink: #4a3526; --soft: #8a6f57; --accent: #ea9551; --stage: #fbeedd; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: ui-rounded, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg); color: var(--ink); line-height: 1.5;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: var(--soft); margin: 0 0 24px; }
+  .panel { background: var(--card); border: 2px solid #f0dcc0; border-radius: 16px; padding: 18px 20px; margin-bottom: 24px; }
+  .panel h2 { font-size: 16px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+  .axes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 24px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+  .axes li { padding: 2px 0; }
+  .axes b { color: var(--ink); }
+  .tip { font-size: 14px; color: var(--soft); margin: 10px 0 0; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
+  .controls label { font-size: 14px; font-weight: 600; }
+  .swatches { display: inline-flex; gap: 8px; }
+  .sw { width: 26px; height: 26px; border-radius: 8px; border: 2px solid #d9c3a6; cursor: pointer; padding: 0; }
+  .sw.active { outline: 3px solid var(--accent); outline-offset: 1px; }
+  input[type=range] { accent-color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
+  .tile { background: var(--card); border: 2px solid #f0dcc0; border-radius: 16px; padding: 16px; text-align: center; }
+  .stage { background: var(--stage); border-radius: 12px; display: flex; align-items: center; justify-content: center; padding: 14px; min-height: 150px; transition: background .2s; }
+  canvas { image-rendering: pixelated; }
+  .badge { display: inline-block; font-weight: 800; color: var(--accent); border: 2px solid var(--accent); border-radius: 999px; width: 26px; height: 26px; line-height: 22px; margin-bottom: 8px; }
+  .name { font-weight: 700; margin: 10px 0 2px; }
+  .attrs { font-size: 13px; color: var(--soft); }
+  footer { color: var(--soft); font-size: 13px; margin-top: 28px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🐕 Shiba Sprite Lab</h1>
+  <p class="sub">Cozy 8-bit Shiba, standing — 32×32, minimal palette, clean diagonal outline, distinct curl tail + cream eyebrow spots. Three coat colors. Tell me what to tweak.</p>
+
+  <div class="panel">
+    <h2>How to tell me what you want</h2>
+    <p style="margin:0 0 10px; font-size:14px;">Reference any sample by its <b>letter</b> (A–F) and describe changes along these dials. Mixing is totally fine — e.g. <i>“B’s cream color, D’s pose, bigger head, softer eyes.”</i></p>
+    <ul class="axes">
+      <li><b>Pose</b> — sit / loaf / stand / beg / something new</li>
+      <li><b>Head-to-body ratio</b> — bigger head? chunkier body?</li>
+      <li><b>Chunkiness</b> — currently 32×32; could go finer if wanted</li>
+      <li><b>Color</b> — classic red, cream, black &amp; tan, custom</li>
+      <li><b>Eyes</b> — round dots, tall, happy ^^, sparkly</li>
+      <li><b>Ears</b> — bigger, floppier, more upright</li>
+      <li><b>Cheeks</b> — more / less / no blush</li>
+      <li><b>Mouth</b> — smile, tongue out, tiny</li>
+      <li><b>Tail</b> — more visible curl, fluffier</li>
+      <li><b>Outline</b> — softer/lighter or crisper/darker</li>
+      <li><b>Extras</b> — collar, scarf, little accessories</li>
+    </ul>
+    <p class="tip">Once you pick a direction, I’ll refine that one and wire it into the app (with idle / focused / happy / celebrating / sleepy expressions + animation).</p>
+  </div>
+
+  <div class="panel controls">
+    <label>Size <input id="scale" type="range" min="4" max="14" step="1" value="7" /></label>
+    <span id="scaleVal" class="attrs">×7 (224px)</span>
+    <label>Stage background:
+      <span class="swatches" id="swatches">
+        <button class="sw active" data-bg="#fbeedd" style="background:#fbeedd" title="Cream (app theme)"></button>
+        <button class="sw" data-bg="#ffffff" style="background:#ffffff" title="White"></button>
+        <button class="sw" data-bg="#cfe4d8" style="background:#cfe4d8" title="Mint"></button>
+        <button class="sw" data-bg="#3a3a44" style="background:#3a3a44" title="Dark"></button>
+      </span>
+    </label>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <footer>Live preview — animation is a gentle idle bob + blink. Final art gets full expression frames. 🐾</footer>
+</div>
+
+<script src="sprite-core.js"></script>
+<script>
+  const SIZE = SpriteCore.SIZE;
+  const grid = document.getElementById('grid');
+  const off = document.createElement('canvas'); off.width = SIZE; off.height = SIZE;
+  const octx = off.getContext('2d');
+  let scale = 7;
+
+  function render64(preset) { const b = octx.createImageData(SIZE, SIZE); SpriteCore.renderTo(b, preset); return b; }
+
+  const tiles = SpriteCore.PRESETS.map((preset, i) => {
+    const tile = document.createElement('div'); tile.className = 'tile';
+    const stage = document.createElement('div'); stage.className = 'stage';
+    const canvas = document.createElement('canvas');
+    stage.appendChild(canvas); tile.appendChild(stage);
+    tile.insertAdjacentHTML('beforeend',
+      '<div class="badge">' + preset.id + '</div>' +
+      '<div class="name">' + preset.name + '</div>' +
+      '<div class="attrs">' + describe(preset) + '</div>');
+    grid.appendChild(tile);
+    // pre-render the two eye states once (efficient — only blit per frame)
+    const blinkPreset = Object.assign({}, preset, { blink: true });
+    return {
+      preset, canvas, ctx: canvas.getContext('2d'), stage,
+      normal: render64(preset),
+      blink: render64(blinkPreset),
+      phase: Math.random() * 4000,
+      blinkEvery: 2600 + Math.random() * 2400,
+    };
+  });
+
+  function describe(p) { return p.note || ''; }
+
+  function draw(t) {
+    for (const tile of tiles) {
+      const px = SIZE * scale;
+      if (tile.canvas.width !== px) { tile.canvas.width = px; tile.canvas.height = px; }
+      const ctx = tile.ctx; ctx.imageSmoothingEnabled = false;
+      const blinking = ((t + tile.phase) % tile.blinkEvery) < 140;
+      octx.putImageData(blinking ? tile.blink : tile.normal, 0, 0);
+      const bob = Math.round(Math.sin((t + tile.phase) / 540)); // -1..+1 px
+      ctx.clearRect(0, 0, px, px);
+      ctx.drawImage(off, 0, bob * scale, px, px);
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  // controls
+  const scaleEl = document.getElementById('scale'), scaleVal = document.getElementById('scaleVal');
+  scaleEl.addEventListener('input', () => { scale = +scaleEl.value; scaleVal.textContent = '×' + scale + ' (' + (SIZE * scale) + 'px)'; });
+  document.getElementById('swatches').addEventListener('click', (e) => {
+    const btn = e.target.closest('.sw'); if (!btn) return;
+    document.querySelectorAll('.sw').forEach((s) => s.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.stage').forEach((s) => s.style.background = btn.dataset.bg);
+  });
+</script>
+</body>
+</html>
