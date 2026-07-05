@@ -68,6 +68,8 @@ export function buildUserPrompt(
       return `Your human just started a focus session.${sessions} Cheer them on as they settle in. Use the "focused" expression.`;
     case "session_complete":
       return `Your human just finished a focus session.${sessions} Celebrate the win and suggest a little breather. Use the "celebrating" expression.`;
+    case "break_end":
+      return `Your human's break just ended and it's time to get back to work. Give them a friendly, energetic nudge. Use the "happy" expression.`;
     case "break_start":
       return `Your human is taking a short break. Encourage them to rest and recharge. Use the "happy" expression.`;
     case "task_added":
@@ -125,6 +127,13 @@ const CANNED: Record<CompanionEvent, string[]> = {
     "That's how it's done! Quick water break? 💧",
     "Beautiful focus. I'd hand you a treat if I had thumbs. 🦴",
     "Whew, solid work! Let's recharge for a sec.",
+  ],
+  break_end: [
+    "Break's over! Ready to dive back in? 🐾",
+    "Recharged? Let's go get it!",
+    "Rest complete — time to make things happen!",
+    "Back in focus mode — you've got this.",
+    "Okay, playtime's over. Let's crush it together!",
   ],
   break_start: [
     "Break time! Stretch those legs — I'll stretch mine too.",

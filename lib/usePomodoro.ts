@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { CompanionContext, CompanionEvent } from "@/types";
+import type { AlarmSound, CompanionContext, CompanionEvent } from "@/types";
 import { useLocalStorage } from "@/lib/useLocalStorage";
-import { playTimerEnd } from "@/lib/sound";
+import { playAlarm } from "@/lib/sound";
 
 export const WORK_PRESETS = [15, 25, 50];
 export const BREAK_MINUTES = 5;
@@ -44,6 +44,9 @@ export function usePomodoro(onEvent: Notify): Pomodoro {
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
   const [soundOn] = useLocalStorage<boolean>("shiba.sound", true);
+  const [alarmSound] = useLocalStorage<AlarmSound>("shiba.alarm", "chime");
+  const [alarmVolume] = useLocalStorage<number>("shiba.alarmVolume", 0.7);
+  const [alarmMuted] = useLocalStorage<boolean>("shiba.alarmMuted", false);
 
   // Absolute ms timestamp when the current phase ends; null when not running.
   const endTimeRef = useRef<number | null>(null);
@@ -80,11 +83,12 @@ export function usePomodoro(onEvent: Notify): Pomodoro {
     endTimeRef.current = null;
     setRunning(false);
     if (mode === "work") {
-      if (soundOn) playTimerEnd();
-      onEvent("session_complete");
+      if (soundOn && !alarmMuted) playAlarm(alarmSound, alarmVolume);
+      onEvent("session_complete", { sessionMinutes: workMinutes });
       setMode("break");
       setSecondsLeft(BREAK_MINUTES * 60);
     } else {
+      onEvent("break_end");
       setMode("work");
       setSecondsLeft(workMinutes * 60);
     }
@@ -109,7 +113,8 @@ export function usePomodoro(onEvent: Notify): Pomodoro {
     endTimeRef.current = null;
     setRunning(false);
     if (mode === "work") {
-      onEvent("session_complete");
+      const elapsed = Math.max(1, Math.round((workMinutes * 60 - secondsLeft) / 60));
+      onEvent("session_complete", { sessionMinutes: elapsed });
       setMode("break");
       setSecondsLeft(BREAK_MINUTES * 60);
     } else {

@@ -14,6 +14,16 @@ export default function ProgressStrip({
   tasksToday: number;
   tasksTotal: number;
 }) {
+  const hasAny = streak >= 1 || sessionsToday > 0 || tasksToday > 0 || tasksTotal > 0;
+
+  if (!hasAny) {
+    return (
+      <p className="text-center text-xs text-stone-400">
+        Complete a focus session or task to start building your stats 🐾
+      </p>
+    );
+  }
+
   return (
     <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-stone-500">
       {streak >= 1 && (
@@ -21,9 +31,15 @@ export default function ProgressStrip({
           🔥 {streak}-day streak
         </Chip>
       )}
-      <Chip title="Focus sessions completed today">🍅 {sessionsToday} today</Chip>
-      <Chip title="Tasks completed today">✓ {tasksToday} done today</Chip>
-      <Chip title="Tasks completed all-time">🏆 {tasksTotal} all-time</Chip>
+      {sessionsToday > 0 && (
+        <Chip title="Focus sessions completed today">🍅 {sessionsToday} today</Chip>
+      )}
+      {tasksToday > 0 && (
+        <Chip title="Tasks completed today">✓ {tasksToday} done today</Chip>
+      )}
+      {tasksTotal > 0 && (
+        <Chip title="Tasks completed all-time">🏆 {tasksTotal} all-time</Chip>
+      )}
     </div>
   );
 }
@@ -32,7 +48,7 @@ function Chip({ children, title }: { children: ReactNode; title: string }) {
   return (
     <span
       title={title}
-      className="rounded-full border border-amber-200 bg-white/70 px-3 py-1"
+      className="rounded-full border border-[var(--accent-border)] bg-white/70 px-3 py-1"
     >
       {children}
     </span>

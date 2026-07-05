@@ -71,6 +71,17 @@ A local-only web app: a cute **pixel-art Shiba Inu companion** ("Mochi") that ke
 - Use the `@/` import alias.
 - Warm cream theme, consistent light mode (no dark mode) — see `app/globals.css`.
 
+## Settings modal rules (STRICT — never skip these)
+
+Every setting added to `components/ShibaSettings.tsx` **must** go through the full save flow:
+
+1. **Draft state** — add a `draft<Name>` useState initialised from the prop, reset in the `useEffect` that fires on `open`.
+2. **Dirty check** — include `draft<Name> !== <liveProp>` in the `dirty` expression so Save activates.
+3. **`save()` call** — pass `<name>: draft<Name>` in the `onSave(...)` object.
+4. **`onSave` type** — add the field to the `onSave` prop type in ShibaSettings and to the handler in `app/page.tsx`.
+
+**Exception:** settings that are genuinely immediate-feedback controls (toggles/sliders where the user expects to hear/see the effect instantly, e.g. volume slider, sound-on toggle) may skip the draft/save flow and call their `on<X>Change` prop directly. When in doubt, use the draft flow — it is always safe.
+
 ## Deferred / roadmap
 
 Streak + daily dashboard; free-form chat; accounts/sync (would add auth + rate limiting + spend cap if ever hosted publicly); more sprite states / accessories.

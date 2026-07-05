@@ -32,7 +32,7 @@ const PALETTES: Record<Coat, Palette> = {
     dark: [98, 74, 56], outline: [120, 92, 68],
     accent: [220, 110, 100],
   },
-  blacktan: {
+  black: {
     coat: [76, 66, 60], coatSh: [52, 45, 40],
     cream: [240, 226, 202], creamSh: [216, 198, 168],
     dark: [30, 26, 24], outline: [38, 31, 27],
@@ -41,9 +41,9 @@ const PALETTES: Record<Coat, Palette> = {
 };
 
 export const COATS: Array<{ id: Coat; label: string }> = [
-  { id: "red", label: "Classic" },
+  { id: "red", label: "Red" },
   { id: "cream", label: "Cream" },
-  { id: "blacktan", label: "B&T" },
+  { id: "black", label: "Black" },
 ];
 
 // ---- pixel primitives (matching sprite-core.js semantics) ----

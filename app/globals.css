@@ -3,6 +3,19 @@
 :root {
   --background: #fff7ed;
   --foreground: #44403c; /* stone-700 */
+
+  /* Theme gradient — default is peach. Overridden by [data-theme] blocks below. */
+  --theme-bg-from: #fff7ed;
+  --theme-bg-mid:  #ffedd5;
+  --theme-bg-to:   #fde4cf;
+  --theme-title:   #92400e;
+
+  /* Accent palette — drives buttons, borders, inputs, toggles. */
+  --accent:        #f59e0b;
+  --accent-dark:   #d97706;
+  --accent-light:  #fffbeb;
+  --accent-border: #fde68a;
+  --accent-muted:  #fbbf24;
 }
 
 @theme inline {
@@ -11,15 +24,111 @@
 }
 
 body {
-  /* Warm, cozy cream → peach backdrop. Consistent light theme (no dark flip)
-     so the cute aesthetic stays put. */
-  background: linear-gradient(160deg, #fff7ed 0%, #ffedd5 48%, #fde4cf 100%);
+  background: linear-gradient(
+    160deg,
+    var(--theme-bg-from) 0%,
+    var(--theme-bg-mid)  48%,
+    var(--theme-bg-to)   100%
+  );
   background-attachment: fixed;
   color: var(--foreground);
   letter-spacing: 0.03em;
   font-weight: 400;
 }
 
+/* ── Per-theme overrides ─────────────────────────────────────────────────── */
+
+[data-theme="rose"] {
+  --theme-bg-from: #fff1f2;
+  --theme-bg-mid:  #ffe4e6;
+  --theme-bg-to:   #fecdd3;
+  --theme-title:   #9f1239;
+  --accent:        #f43f5e;
+  --accent-dark:   #e11d48;
+  --accent-light:  #fff1f2;
+  --accent-border: #fecdd3;
+  --accent-muted:  #fb7185;
+}
+
+[data-theme="peach"] {
+  --theme-bg-from: #fff7ed;
+  --theme-bg-mid:  #ffedd5;
+  --theme-bg-to:   #fde4cf;
+  --theme-title:   #92400e;
+  --accent:        #f59e0b;
+  --accent-dark:   #d97706;
+  --accent-light:  #fffbeb;
+  --accent-border: #fde68a;
+  --accent-muted:  #fbbf24;
+}
+
+[data-theme="butter"] {
+  --theme-bg-from: #fefce8;
+  --theme-bg-mid:  #fef9c3;
+  --theme-bg-to:   #fef08a;
+  --theme-title:   #a16207;
+  --accent:        #d97706;
+  --accent-dark:   #b45309;
+  --accent-light:  #fefce8;
+  --accent-border: #fde68a;
+  --accent-muted:  #fbbf24;
+}
+
+[data-theme="sage"] {
+  --theme-bg-from: #f0fdf4;
+  --theme-bg-mid:  #dcfce7;
+  --theme-bg-to:   #bbf7d0;
+  --theme-title:   #14532d;
+  --accent:        #16a34a;
+  --accent-dark:   #15803d;
+  --accent-light:  #f0fdf4;
+  --accent-border: #bbf7d0;
+  --accent-muted:  #4ade80;
+}
+
+[data-theme="sky"] {
+  --theme-bg-from: #f0f9ff;
+  --theme-bg-mid:  #e0f2fe;
+  --theme-bg-to:   #bae6fd;
+  --theme-title:   #0c4a6e;
+  --accent:        #0284c7;
+  --accent-dark:   #0369a1;
+  --accent-light:  #f0f9ff;
+  --accent-border: #bae6fd;
+  --accent-muted:  #38bdf8;
+}
+
+[data-theme="lavender"] {
+  --theme-bg-from: #faf5ff;
+  --theme-bg-mid:  #f3e8ff;
+  --theme-bg-to:   #e9d5ff;
+  --theme-title:   #4c1d95;
+  --accent:        #9333ea;
+  --accent-dark:   #7e22ce;
+  --accent-light:  #faf5ff;
+  --accent-border: #e9d5ff;
+  --accent-muted:  #c084fc;
+}
+
+
+/* Cozy thin scrollbar for the Settings modal. */
+.settings-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent-border) transparent;
+}
+.settings-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.settings-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.settings-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--accent-border);
+  border-radius: 9999px;
+}
+.settings-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--accent-muted);
+}
 
 /* Custom paw cursor over the pettable Shiba (see components/ShibaCompanion.tsx). */
 .cursor-paw {

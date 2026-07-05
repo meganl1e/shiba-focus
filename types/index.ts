@@ -9,13 +9,20 @@ export type Expression =
   | "sleepy";
 
 /** Which coat color the Shiba is wearing (picked on the main page, persisted). */
-export type Coat = "red" | "cream" | "blacktan";
+export type Coat = "red" | "cream" | "black";
+
+/** Which alarm sound plays when a Pomodoro session ends. */
+export type AlarmSound = "chime" | "bell" | "pluck" | "soft";
+
+/** App color theme (rainbow order: rose → peach → butter → sage → sky → lavender). */
+export type Theme = "rose" | "peach" | "butter" | "sage" | "sky" | "lavender";
 
 /** Things that happen in the app that the Shiba reacts to. */
 export type CompanionEvent =
   | "greeting"
   | "session_start"
   | "session_complete"
+  | "break_end"
   | "break_start"
   | "task_added"
   | "task_completed"
@@ -29,7 +36,8 @@ export interface Task {
   title: string;
   done: boolean;
   createdAt: number;
-  /** Starred tasks pin to the top of the active list. */
+  completedAt?: number;
+  /** Starred tasks are visually highlighted. */
   starred?: boolean;
 }
 
@@ -40,6 +48,7 @@ export interface CompanionContext {
   tasksCompleted?: number;
   taskTitle?: string;
   timeOfDay?: "morning" | "afternoon" | "evening" | "night";
+  sessionMinutes?: number;
 }
 
 /** Request body for POST /api/companion. */

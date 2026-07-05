@@ -30,23 +30,23 @@ export default function PomodoroStatus({ pomo }: { pomo: Pomodoro }) {
   const paused = !running && secondsLeft !== fullSeconds;
 
   return (
-    <div className="w-full max-w-md rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
+    <div className="w-full max-w-md rounded-2xl border border-[var(--accent-border)] bg-white p-4 shadow-sm">
       <div className="flex items-center gap-3">
 
         {/* Status dot */}
         <span className="relative flex h-2.5 w-2.5 shrink-0">
           {running && (
-            <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${isWork ? "bg-amber-400" : "bg-emerald-400"}`} />
+            <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${isWork ? "bg-[var(--accent-muted)]" : "bg-emerald-400"}`} />
           )}
           <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-            idle ? "bg-stone-200" : isWork ? "bg-amber-500" : "bg-emerald-500"
+            idle ? "bg-stone-200" : isWork ? "bg-[var(--accent)]" : "bg-emerald-500"
           }`} />
         </span>
 
         {/* Label + time */}
         <div className="min-w-0">
           <div className="text-[11px] uppercase tracking-wide text-stone-400">
-            {idle ? "Ready to focus" : isWork ? "Focusing" : "On a break"}
+            {idle ? (isWork ? "Ready to focus" : "Ready for a break") : isWork ? "Focusing" : "On a break"}
             {paused && " · paused"}
           </div>
           <div className="font-mono text-2xl leading-none tabular-nums text-stone-800">
@@ -64,8 +64,8 @@ export default function PomodoroStatus({ pomo }: { pomo: Pomodoro }) {
                   onClick={() => { setCustomOpen(false); choosePreset(m); }}
                   className={`rounded-full px-2 py-1 text-xs transition-colors ${
                     workMinutes === m
-                      ? "bg-amber-400 text-white"
-                      : "bg-amber-100 text-amber-700 hover:bg-amber-200"
+                      ? "bg-[var(--accent-muted)] text-white"
+                      : "bg-[var(--accent-light)] text-stone-600 hover:bg-[var(--accent-border)]"
                   }`}
                 >
                   {m}m
@@ -75,15 +75,15 @@ export default function PomodoroStatus({ pomo }: { pomo: Pomodoro }) {
                 onClick={() => setCustomOpen((o) => !o)}
                 className={`rounded-full px-2 py-1 text-xs transition-colors ${
                   customOpen || !isPreset
-                    ? "bg-amber-400 text-white"
-                    : "bg-amber-100 text-amber-700 hover:bg-amber-200"
+                    ? "bg-[var(--accent-muted)] text-white"
+                    : "bg-[var(--accent-light)] text-stone-600 hover:bg-[var(--accent-border)]"
                 }`}
               >
                 {!isPreset ? `${workMinutes}m` : "Custom"}
               </button>
               <button
                 onClick={toggle}
-                className="rounded-full bg-amber-500 px-4 py-1.5 text-xs text-white shadow-sm transition-colors hover:bg-amber-600"
+                className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs text-white shadow-sm transition-colors hover:bg-[var(--accent-dark)]"
               >
                 Start
               </button>
@@ -101,7 +101,7 @@ export default function PomodoroStatus({ pomo }: { pomo: Pomodoro }) {
             <>
               <button
                 onClick={toggle}
-                className="rounded-full bg-amber-500 px-4 py-1.5 text-xs text-white transition-colors hover:bg-amber-600"
+                className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs text-white transition-colors hover:bg-[var(--accent-dark)]"
               >
                 Pause
               </button>
@@ -117,7 +117,7 @@ export default function PomodoroStatus({ pomo }: { pomo: Pomodoro }) {
             <>
               <button
                 onClick={toggle}
-                className="rounded-full bg-amber-500 px-4 py-1.5 text-xs text-white transition-colors hover:bg-amber-600"
+                className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs text-white transition-colors hover:bg-[var(--accent-dark)]"
               >
                 Resume
               </button>
@@ -134,7 +134,7 @@ export default function PomodoroStatus({ pomo }: { pomo: Pomodoro }) {
 
       {/* Custom time — revealed by the Custom button, before a work session starts */}
       {idle && isWork && customOpen && (
-        <div className="mt-3 flex items-center gap-1.5 border-t border-amber-100 pt-3">
+        <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--accent-light)] pt-3">
           <input
             type="number"
             min={1}
@@ -145,14 +145,14 @@ export default function PomodoroStatus({ pomo }: { pomo: Pomodoro }) {
             value={customInput}
             onChange={(e) => setCustomInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && applyCustom()}
-            className="min-w-0 flex-1 rounded-full border border-amber-200 px-3 py-1 text-xs text-stone-700 focus:border-amber-400 focus:outline-none"
+            className="min-w-0 flex-1 rounded-full border border-[var(--accent-border)] px-3 py-1 text-xs text-stone-700 focus:border-[var(--accent-muted)] focus:outline-none"
           />
           <button
             onClick={() => setUnit("min")}
             className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
               unit === "min"
-                ? "bg-amber-400 text-white"
-                : "bg-amber-100 text-amber-700 hover:bg-amber-200"
+                ? "bg-[var(--accent-muted)] text-white"
+                : "bg-[var(--accent-light)] text-stone-600 hover:bg-[var(--accent-border)]"
             }`}
           >
             min
@@ -161,8 +161,8 @@ export default function PomodoroStatus({ pomo }: { pomo: Pomodoro }) {
             onClick={() => setUnit("hr")}
             className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
               unit === "hr"
-                ? "bg-amber-400 text-white"
-                : "bg-amber-100 text-amber-700 hover:bg-amber-200"
+                ? "bg-[var(--accent-muted)] text-white"
+                : "bg-[var(--accent-light)] text-stone-600 hover:bg-[var(--accent-border)]"
             }`}
           >
             hr
@@ -170,7 +170,7 @@ export default function PomodoroStatus({ pomo }: { pomo: Pomodoro }) {
           <button
             onClick={applyCustom}
             disabled={!customInput}
-            className="rounded-full bg-amber-500 px-3 py-1 text-xs text-white shadow-sm transition-colors hover:bg-amber-600 disabled:opacity-40"
+            className="rounded-full bg-[var(--accent)] px-3 py-1 text-xs text-white shadow-sm transition-colors hover:bg-[var(--accent-dark)] disabled:opacity-40"
           >
             Set
           </button>
@@ -179,10 +179,13 @@ export default function PomodoroStatus({ pomo }: { pomo: Pomodoro }) {
 
       {/* Progress bar — hidden when idle */}
       {!idle && (
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-amber-100">
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--accent-light)]">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${isWork ? "bg-amber-400" : "bg-emerald-400"}`}
-            style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
+            className={`h-full rounded-full ${isWork ? "bg-[var(--accent-muted)]" : "bg-emerald-400"}`}
+            style={{
+              width: `${Math.min(100, Math.max(0, progress * 100))}%`,
+              transition: running ? "width 950ms linear" : "none",
+            }}
           />
         </div>
       )}

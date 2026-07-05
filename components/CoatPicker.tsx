@@ -67,7 +67,7 @@ function CoatButton({
       aria-checked={active}
       onClick={onSelect}
       className={`flex flex-col items-center gap-1 rounded-lg p-1.5 transition-all ${
-        active ? "ring-2 ring-amber-400 bg-amber-50" : "hover:bg-stone-100"
+        active ? "ring-2 ring-[var(--accent-muted)] bg-[var(--accent-light)]" : "hover:bg-stone-100"
       }`}
     >
       <canvas

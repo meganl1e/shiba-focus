@@ -6,10 +6,11 @@ import ShibaSettings, { DEFAULT_NAME } from "@/components/ShibaSettings";
 import PomodoroStatus from "@/components/PomodoroStatus";
 import ProgressStrip from "@/components/ProgressStrip";
 import TaskList from "@/components/TaskList";
-import type { CompanionContext, CompanionEvent, Expression, Coat } from "@/types";
+import type { AlarmSound, CompanionContext, CompanionEvent, Expression, Coat, Theme } from "@/types";
 import { useLocalStorage } from "@/lib/useLocalStorage";
 import { usePomodoro } from "@/lib/usePomodoro";
 import { useFocusStats } from "@/lib/useFocusStats";
+import { useNotifications } from "@/lib/useNotifications";
 import { cannedResponse, idleChatter } from "@/lib/companionPrompts";
 
 const IDLE_MS = 3 * 60 * 1000; // nudge after ~3 min of no activity
@@ -35,6 +36,11 @@ export default function Home() {
   // spoken line) temporarily overrides it.
   const [coat, setCoat] = useLocalStorage<Coat>("shiba.coat", "red");
   const [name, setName] = useLocalStorage<string>("shiba.name", DEFAULT_NAME);
+  const [soundOn, setSoundOn] = useLocalStorage<boolean>("shiba.sound", true);
+  const [alarmSound, setAlarmSound] = useLocalStorage<AlarmSound>("shiba.alarm", "chime");
+  const [alarmVolume, setAlarmVolume] = useLocalStorage<number>("shiba.alarmVolume", 0.7);
+  const [alarmMuted, setAlarmMuted] = useLocalStorage<boolean>("shiba.alarmMuted", false);
+  const [theme, setTheme] = useLocalStorage<Theme>("shiba.theme", "peach");
   const [petHintSeen, setPetHintSeen, petHintLoaded] = useLocalStorage<boolean>(
     "shiba.petHintSeen",
     false,
@@ -47,6 +53,7 @@ export default function Home() {
     recordSession,
     recordTask,
   } = useFocusStats();
+  const { requestPermission, sendNotification } = useNotifications();
   const [ambient, setAmbient] = useState<Expression>("idle");
   const [reaction, setReaction] = useState<{
     expression: Expression;
@@ -70,6 +77,10 @@ export default function Home() {
   useEffect(() => {
     ambientRef.current = ambient;
   }, [ambient]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   // Mirror "is a line currently showing?" into a ref so timers can read it.
   useEffect(() => {
@@ -122,8 +133,10 @@ export default function Home() {
   const notify = useCallback(
     async (event: CompanionEvent, ctx?: Partial<CompanionContext>) => {
       // Ambient face transitions.
-      if (event === "session_start") setAmbient("focused");
-      else if (
+      if (event === "session_start") {
+        setAmbient("focused");
+        requestPermission();
+      } else if (
         event === "session_complete" ||
         event === "break_start" ||
         event === "all_tasks_done"
@@ -133,6 +146,14 @@ export default function Home() {
       if (event === "session_complete") {
         sessionsRef.current += 1;
         recordSession();
+        const mins = ctx?.sessionMinutes ?? 0;
+        sendNotification(
+          "Time for a break!",
+          mins > 0 ? `You focused for ${mins} minute${mins !== 1 ? "s" : ""}.` : "Great work!",
+          "☕",
+        );
+      } else if (event === "break_end") {
+        sendNotification("Break's over!", "Ready to focus again?", "🐾");
       } else if (event === "task_completed" || event === "all_tasks_done") {
         recordTask();
       }
@@ -166,7 +187,7 @@ export default function Home() {
       scheduleIdle();
       scheduleChatter();
     },
-    [scheduleIdle, scheduleChatter, showReaction, recordSession, recordTask],
+    [scheduleIdle, scheduleChatter, showReaction, recordSession, recordTask, requestPermission, sendNotification],
   );
 
   // Petting Mochi: an instant, local, affectionate reaction (no network).
@@ -232,11 +253,14 @@ export default function Home() {
     <>
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center gap-6 px-4 pb-20 pt-6">
         <header className="text-center">
-          <h1 className="text-3xl font-medium tracking-tight text-stone-800">
+          <h1
+            className="text-4xl font-medium tracking-tight"
+            style={{ color: "var(--theme-title)" }}
+          >
             Shiba Focus
           </h1>
           <p className="mt-1 text-sm text-stone-500">
-            Your little study buddy. Focus together, one task at a time. 🐾
+            your tiny task companion
           </p>
         </header>
 
@@ -246,12 +270,12 @@ export default function Home() {
               onClick={() => setTimerOpen((o) => !o)}
               className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium shadow-sm transition-colors ${
                 timerOpen
-                  ? "bg-amber-600 text-white hover:bg-amber-700"
-                  : "bg-amber-500 text-white hover:bg-amber-600"
+                  ? "bg-[var(--accent-dark)] text-white hover:bg-[var(--accent-dark)]"
+                  : "bg-[var(--accent)] text-white hover:bg-[var(--accent-dark)]"
               }`}
             >
               <ClockIcon />
-              {timerOpen ? "Close Timer" : "Pomodoro Timer"}
+              {timerOpen ? "Close Timer" : "Pomodoro"}
             </button>
           )}
           {pomo.active && (
@@ -265,16 +289,26 @@ export default function Home() {
           )}
           <button
             onClick={() => setSettingsOpen(true)}
-            className="flex items-center gap-2 rounded-full border border-amber-200 bg-white px-5 py-2.5 text-sm font-medium text-stone-600 shadow-sm transition-colors hover:bg-amber-50"
+            className="flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-white px-5 py-2.5 text-sm font-medium text-stone-600 shadow-sm transition-colors hover:bg-[var(--accent-light)]"
           >
             <GearIcon />
-            Customize Shiba
+            Settings
           </button>
         </div>
 
-        {timerOpen && (
-          <PomodoroStatus pomo={pomo} />
-        )}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateRows: timerOpen ? "1fr" : "0fr",
+            opacity: timerOpen ? 1 : 0,
+            transition: "grid-template-rows 280ms ease, opacity 220ms ease",
+          }}
+          className="w-full max-w-md"
+        >
+          <div className="overflow-hidden">
+            <PomodoroStatus pomo={pomo} />
+          </div>
+        </div>
 
         <ShibaCompanion
           expression={expression}
@@ -292,12 +326,9 @@ export default function Home() {
             tasksToday={tasksToday}
             tasksTotal={tasksTotal}
           />
-          <TaskList onEvent={notify} />
+          <TaskList onEvent={notify} soundOn={soundOn} />
         </div>
 
-        <footer className="mt-auto pt-4 text-center text-xs text-stone-400">
-          Runs locally on your machine. Your Shiba is powered by Claude. 🐕
-        </footer>
       </main>
 
       <ShibaSettings
@@ -305,9 +336,19 @@ export default function Home() {
         onClose={() => setSettingsOpen(false)}
         coat={coat}
         name={name}
-        onSave={({ name: n, coat: c }) => {
+        soundOn={soundOn}
+        alarmSound={alarmSound}
+        alarmVolume={alarmVolume}
+        alarmMuted={alarmMuted}
+        theme={theme}
+        onSoundChange={setSoundOn}
+        onAlarmVolumeChange={setAlarmVolume}
+        onAlarmMutedChange={setAlarmMuted}
+        onSave={({ name: n, coat: c, theme: t, alarm: a }) => {
           setName(n);
           setCoat(c);
+          setTheme(t);
+          setAlarmSound(a);
         }}
       />
     </>

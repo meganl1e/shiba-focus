@@ -184,7 +184,7 @@ export default function ShibaCompanion({
           ref={buttonRef}
           onClick={handlePet}
           aria-label={`Pet ${name}, your Shiba companion`}
-          className="cursor-paw pet-glow relative rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+          className="cursor-paw pet-glow relative rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-border)]"
         >
           <canvas
             ref={canvasRef}
@@ -215,12 +215,12 @@ function SpeechBubble({
 
   return (
     <div
-      className={`relative mb-2 w-48 rounded-2xl border border-amber-200 bg-white px-3 py-2 text-center text-xs leading-snug text-stone-700 shadow-sm transition-all duration-300 ${
+      className={`relative mb-2 w-48 rounded-2xl border border-[var(--accent-border)] bg-white px-3 py-2 text-center text-xs leading-snug text-stone-700 shadow-sm transition-all duration-300 ${
         show ? "scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"
       }`}
     >
       {thinking ? <ThinkingDots /> : message}
-      <span className="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-amber-200 bg-white" />
+      <span className="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-[var(--accent-border)] bg-white" />
     </div>
   );
 }
@@ -231,7 +231,7 @@ function ThinkingDots() {
       {[0, 150, 300].map((delay) => (
         <span
           key={delay}
-          className="h-1 w-1 animate-bounce rounded-full bg-amber-400"
+          className="h-1 w-1 animate-bounce rounded-full bg-[var(--accent-muted)]"
           style={{ animationDelay: `${delay}ms` }}
         />
       ))}
