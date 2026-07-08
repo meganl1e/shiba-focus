@@ -27,6 +27,8 @@ export default function ShibaCompanion({
   name: string;
   onPet?: () => void;
 }) {
+  type Behavior = "wandering" | "resting" | "sniffing";
+
   const stageRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -35,6 +37,9 @@ export default function ShibaCompanion({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const reducedRef = useRef(false);
   const widthRef = useRef(0);
+  const behaviorRef = useRef<Behavior>("wandering");
+  const behaviorStartRef = useRef(0);
+  const behaviorEndRef = useRef(Infinity);
   const [frameIndex, setFrameIndex] = useState(0);
   const [petBurst, setPetBurst] = useState(0); // bump to replay the heart burst
 
@@ -103,9 +108,25 @@ export default function ShibaCompanion({
     let last = performance.now();
     let rafId: number;
 
+    // Behavior durations (ms) and weights.
+    function pickBehavior(now: number) {
+      const roll = Math.random();
+      let next: "wandering" | "resting" | "sniffing";
+      let duration: number;
+      if (roll < 0.5)      { next = "wandering"; duration = 10000 + Math.random() * 10000; }
+      else if (roll < 0.8) { next = "resting";   duration =  6000 + Math.random() *  6000; }
+      else                 { next = "sniffing";   duration =  3000 + Math.random() *  3000; }
+      behaviorRef.current      = next;
+      behaviorStartRef.current = now;
+      behaviorEndRef.current   = now + duration;
+    }
+
     const step = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05); // cap to avoid jump after tab focus
       last = now;
+
+      // Advance behavior state machine.
+      if (now >= behaviorEndRef.current) pickBehavior(now);
 
       // Hit-test the pointer against the dog's live position each frame, so he
       // stops even when he walks under a motionless cursor. Drives the warm
@@ -122,17 +143,27 @@ export default function ShibaCompanion({
         btn.classList.toggle("pet-glow-on", over);
       }
 
-      // Pause in place while a speech bubble is showing, while he's hovered (so
-      // he holds still and is easy to pet), or when the user prefers reduced
-      // motion; otherwise keep wandering.
+      // Movement and sniff bob — suppressed while speaking, hovered, or reduced motion.
+      const behavior = behaviorRef.current;
+      let sniffY = 0;
       if (!messageRef.current && !over && !reducedRef.current) {
-        x += dir * WALK_SPEED * dt;
-        const maxX = Math.max(0, widthRef.current - CANVAS_W);
-        if (x <= 0) { x = 0; dir = 1; }
-        else if (x >= maxX) { x = maxX; dir = -1; }
+        if (behavior === "wandering") {
+          x += dir * WALK_SPEED * dt;
+          const maxX = Math.max(0, widthRef.current - CANVAS_W);
+          if (x <= 0) { x = 0; dir = 1; }
+          else if (x >= maxX) { x = maxX; dir = -1; }
+        } else if (behavior === "sniffing") {
+          // Gentle forward dip: sine wave, 0.6 Hz, ±2px
+          const t = (now - behaviorStartRef.current) / 1000;
+          sniffY = Math.round(Math.sin(t * Math.PI * 2 * 0.6) * 2);
+        }
+        // resting: no movement, no bob
       }
 
-      if (containerRef.current) containerRef.current.style.left = `${x}px`;
+      if (containerRef.current) {
+        containerRef.current.style.left = `${x}px`;
+        containerRef.current.style.transform = sniffY ? `translateY(${sniffY}px)` : "";
+      }
       if (canvasRef.current) canvasRef.current.style.transform = `scaleX(${dir})`;
 
       rafId = requestAnimationFrame(step);

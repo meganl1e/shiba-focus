@@ -126,12 +126,40 @@ function addOutline(buf: Uint8ClampedArray, rgb: RGB): void {
 
 // ---- pose: side-body, front-facing head ----
 
-function drawBody(buf: Uint8ClampedArray, P: Palette): void {
+interface TailCoords {
+  pts: readonly [number, number, number][];
+  cream: readonly [number, number];
+  hole: readonly [number, number];
+}
+
+// Default resting tail position.
+const TAIL_DEFAULT: TailCoords = {
+  pts:   [[9,21,2.0],[7,19,2.1],[6,17,2.1],[7,14,2.0],[9,13,1.9],[11,14,1.7],[12,16,1.5],[11,18,1.3]],
+  cream: [12, 14],
+  hole:  [8.5, 17],
+};
+
+// Wag frames: outer base unchanged; only the inner curl tip shifts ±1–2px
+// so the tip wags without the curl mass drifting into the head area.
+const TAIL_WAG: [TailCoords, TailCoords] = [
+  { // phase 0 — tip swings right: upper inner curl +1..+2 right
+    pts:   [[9,21,2.0],[7,19,2.1],[6,17,2.1],[7,14,2.0],[11,13,1.9],[12,14,1.7],[12,16,1.5],[11,18,1.3]],
+    cream: [13,14],
+    hole:  [8.5,17],
+  },
+  { // phase 1 — tip swings left: inner curl -1 left
+    pts:   [[9,21,2.0],[7,19,2.1],[6,17,2.1],[7,14,2.0],[8,13,1.9],[10,14,1.7],[11,16,1.5],[10,18,1.3]],
+    cream: [11,13],
+    hole:  [8.5,17],
+  },
+];
+
+function drawBody(buf: Uint8ClampedArray, P: Palette, tail: TailCoords = TAIL_DEFAULT): void {
   // Tail — compact Shiba curl toward the body
-  for (const [x, y, r] of [[9,21,2.0],[7,19,2.1],[6,17,2.1],[7,14,2.0],[9,13,1.9],[11,14,1.7],[12,16,1.5],[11,18,1.3]])
+  for (const [x, y, r] of tail.pts)
     fillEllipse(buf, x, y, r, r, P.coat);
-  fillEllipse(buf, 12, 14, 1.0, 1.0, P.cream);
-  clearEllipse(buf, 8.5, 17, 1.3, 1.3);
+  fillEllipse(buf, tail.cream[0], tail.cream[1], 1.0, 1.0, P.cream);
+  clearEllipse(buf, tail.hole[0], tail.hole[1], 1.3, 1.3);
 
   // Body — rounder, chunkier, bigger haunches
   fillEllipse(buf, 9, 21, 5.5, 5.5, P.coat);
@@ -265,6 +293,19 @@ function buildFrame(
 }
 
 const _frameCache = new Map<string, Uint8ClampedArray[]>();
+
+/**
+ * Preview-only: renders a single idle frame with the tail rotated ±12°
+ * around its base (9, 21) so the wag looks like a side-to-side arc rather
+ * than a vertical lift. Review at /preview before wiring into getFrames.
+ */
+export function buildWagFrame(coat: Coat, wagPhase: 0 | 1): Uint8ClampedArray {
+  const P = PALETTES[coat];
+  const buf = new Uint8ClampedArray(S * S * 4);
+  drawBody(buf, P, TAIL_WAG[wagPhase]);
+  drawFace(buf, P, "idle", false);
+  return buf;
+}
 
 export function getFrames(coat: Coat, expr: Expression): Uint8ClampedArray[] {
   const key = `${coat}:${expr}`;
