@@ -9,7 +9,7 @@ const sniglet = Sniglet({
 });
 
 export const metadata: Metadata = {
-  title: "Shiba Focus — your study buddy",
+  title: "Shiba Focus",
   description: "A cute pixel-art Shiba Inu that keeps you company while you work.",
 };
 
