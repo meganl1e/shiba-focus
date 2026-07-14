@@ -30,6 +30,13 @@ export type CompanionEvent =
   | "idle_nudge"
   | "pet";
 
+/** A checkable step nested under a task. */
+export interface Subtask {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
 /** A single to-do item. */
 export interface Task {
   id: string;
@@ -39,6 +46,10 @@ export interface Task {
   completedAt?: number;
   /** Starred tasks are visually highlighted. */
   starred?: boolean;
+  /** Free-text note for extra context. */
+  notes?: string;
+  /** Checkable breakdown of the task into steps. */
+  subtasks?: Subtask[];
 }
 
 /** Light, non-sensitive context sent to the companion so its line fits the moment. */

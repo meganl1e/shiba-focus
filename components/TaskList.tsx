@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { CompanionContext, CompanionEvent, Task } from "@/types";
+import type { CompanionContext, CompanionEvent, Subtask, Task } from "@/types";
 import { useLocalStorage } from "@/lib/useLocalStorage";
 
 type Notify = (event: CompanionEvent, ctx?: Partial<CompanionContext>) => void;
@@ -21,6 +21,13 @@ const CONFETTI_COLORS = [
 
 function newId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+}
+
+/** Grow a textarea to fit its content (no scrollbar, no fixed height). */
+function autoGrow(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
 }
 
 function playChime() {
@@ -57,6 +64,10 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
   const [showCompleted, setShowCompleted] = useState(true);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [subtaskDraft, setSubtaskDraft] = useState("");
+  const [editingSubId, setEditingSubId] = useState<string | null>(null);
+  const [editingSubText, setEditingSubText] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropIdx, setDropIdx] = useState(0);
   const [dragHeight, setDragHeight] = useState(36);
@@ -77,6 +88,8 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
   const grabOffsetYRef = useRef(0);
   const lastPointerYRef = useRef(0);
   const dragGeomRef = useRef<{ left: number; width: number; height: number } | null>(null);
+  // Set after a real drag so the click that browsers fire on pointerup doesn't toggle expand.
+  const clickSuppressRef = useRef(false);
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
   const setTasksRef = useRef(setTasks);
@@ -135,6 +148,7 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
     );
 
     if (willComplete) {
+      if (expandedId === id) setExpandedId(null);
       const el = itemRefs.current.get(id);
       const section = sectionRef.current;
       if (el && section) {
@@ -188,6 +202,83 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
   function clearDone() {
     setTasks(tasks.filter((t) => !t.done));
     setClearConfirm(false);
+  }
+
+  function toggleExpand(id: string) {
+    setExpandedId((cur) => (cur === id ? null : id));
+    setSubtaskDraft("");
+    setEditingSubId(null);
+  }
+
+  function setNotes(taskId: string, text: string) {
+    setTasks(tasks.map((t) => (t.id === taskId ? { ...t, notes: text } : t)));
+  }
+
+  function addSubtask(taskId: string) {
+    const text = subtaskDraft.trim();
+    if (!text) return;
+    const sub: Subtask = { id: newId(), title: text, done: false };
+    setTasks(
+      tasks.map((t) =>
+        t.id === taskId ? { ...t, subtasks: [...(t.subtasks ?? []), sub] } : t,
+      ),
+    );
+    setSubtaskDraft("");
+  }
+
+  function toggleSubtask(taskId: string, subId: string) {
+    setTasks(
+      tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              subtasks: (t.subtasks ?? []).map((s) =>
+                s.id === subId ? { ...s, done: !s.done } : s,
+              ),
+            }
+          : t,
+      ),
+    );
+  }
+
+  function removeSubtask(taskId: string, subId: string) {
+    setTasks(
+      tasks.map((t) =>
+        t.id === taskId
+          ? { ...t, subtasks: (t.subtasks ?? []).filter((s) => s.id !== subId) }
+          : t,
+      ),
+    );
+  }
+
+  function startEditSub(sub: Subtask) {
+    setEditingSubId(sub.id);
+    setEditingSubText(sub.title);
+  }
+
+  function commitEditSub(taskId: string) {
+    const text = editingSubText.trim();
+    if (editingSubId && text) {
+      setTasks(
+        tasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                subtasks: (t.subtasks ?? []).map((s) =>
+                  s.id === editingSubId ? { ...s, title: text } : s,
+                ),
+              }
+            : t,
+        ),
+      );
+    }
+    setEditingSubId(null);
+    setEditingSubText("");
+  }
+
+  function cancelEditSub() {
+    setEditingSubId(null);
+    setEditingSubText("");
   }
 
   function formatCompletedAt(ts: number): string {
@@ -276,6 +367,7 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
         }
         document.body.style.cursor = "";
         document.body.style.userSelect = "";
+        clickSuppressRef.current = true;
       }
       pendingDragRef.current = null;
       dragIdRef.current = null;
@@ -353,7 +445,15 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
     floatRef.current.style.top = `${lastPointerYRef.current - grabOffsetYRef.current}px`;
   }, [dragId]);
 
-  const renderTask = (t: Task) => (
+  const renderTask = (t: Task) => {
+    const subs = t.subtasks ?? [];
+    const subDone = subs.filter((s) => s.done).length;
+    const hasDetail = subs.length > 0 || !!t.notes?.trim();
+    // Completed tasks can expand too, but only to view their detail (read-only).
+    const canExpand = !t.done || hasDetail;
+    const isExpanded = expandedId === t.id && canExpand;
+
+    return (
     <li
       key={t.id}
       ref={(el) => {
@@ -365,25 +465,63 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
         !t.done
           ? (e) => {
               const target = e.target as HTMLElement;
-              if (target.closest("button") || target.closest("input")) return;
+              if (
+                target.closest("button") ||
+                target.closest("input") ||
+                target.closest("textarea")
+              )
+                return;
               pendingDragRef.current = t.id;
               dragStartX.current = e.clientX;
               dragStartY.current = e.clientY;
             }
           : undefined
       }
-      className={`group flex items-center gap-3 rounded-2xl px-3 py-2 transition-colors ${
+      className={`group flex flex-col rounded-2xl px-3 py-2 transition-colors ${
         t.starred && !t.done ? "bg-[var(--accent-light)] ring-1 ring-[var(--accent-border)]" : "bg-[var(--accent-light)]/60"
       } ${!t.done ? "cursor-grab" : ""}`}
     >
-      {!t.done && (
-        <span
-          className="shrink-0 cursor-grab select-none text-stone-400 opacity-0 transition-opacity group-hover:opacity-100 active:cursor-grabbing"
-          aria-hidden="true"
-        >
-          <DragHandle />
-        </span>
-      )}
+      <div
+        className={`flex w-full items-center gap-3 ${canExpand ? "cursor-pointer" : ""}`}
+        onClick={(e) => {
+          if (!canExpand) return;
+          if (clickSuppressRef.current) {
+            clickSuppressRef.current = false;
+            return;
+          }
+          const el = e.target as HTMLElement;
+          if (el.closest("button, input, textarea, [data-task-title]")) return;
+          toggleExpand(t.id);
+        }}
+      >
+      <div className="flex w-4 shrink-0 items-center justify-center">
+        {canExpand && (
+          <button
+            onClick={() => toggleExpand(t.id)}
+            aria-expanded={isExpanded}
+            aria-label={isExpanded ? "Hide details" : "Show details"}
+            title="Details"
+            className={`text-stone-400 transition-opacity hover:text-stone-600 ${
+              hasDetail || isExpanded ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+            }`}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`transition-transform duration-200 ${isExpanded ? "rotate-90" : ""}`}
+              aria-hidden="true"
+            >
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        )}
+      </div>
       <button
         onClick={() => toggle(t.id)}
         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-xs transition-colors ${
@@ -408,8 +546,9 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
           className="min-w-0 flex-1 rounded-lg border border-[var(--accent-border)] bg-white px-2 py-1 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
         />
       ) : (
-        <div className="flex min-w-0 flex-1 items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <span
+            data-task-title
             onDoubleClick={() => !t.done && startEdit(t)}
             className={`text-sm ${t.done ? "cursor-default text-stone-400" : "cursor-text text-stone-700"}`}
           >
@@ -420,6 +559,18 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
               </span>
             )}
           </span>
+          {!t.done && subs.length > 0 && (
+            <span
+              className={`shrink-0 rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
+                subDone === subs.length
+                  ? "text-[var(--accent-muted)]"
+                  : "text-stone-400"
+              }`}
+              title={`${subDone} of ${subs.length} subtasks done`}
+            >
+              {subDone}/{subs.length}
+            </span>
+          )}
         </div>
       )}
       <div className="flex shrink-0 items-center gap-1">
@@ -430,16 +581,6 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
         >
           ✕
         </button>
-        {editingId !== t.id && !t.done && (
-          <button
-            onClick={() => startEdit(t)}
-            className="rounded-full p-1.5 text-base leading-none text-stone-400 opacity-0 transition-opacity hover:text-stone-600 group-hover:opacity-100"
-            aria-label="Edit task"
-            title="Edit"
-          >
-            ✎
-          </button>
-        )}
         {!t.done && (
           <button
             onClick={() => toggleStar(t.id)}
@@ -455,8 +596,138 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
           </button>
         )}
       </div>
+      </div>
+
+      {canExpand && (
+        <div
+          className={`grid transition-[grid-template-rows] duration-300 ease-out ${
+            isExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div
+              inert={!isExpanded}
+              className={`flex flex-col gap-2 pt-2 pl-8 pr-1 transition-opacity duration-200 ${
+                isExpanded ? "opacity-100" : "opacity-0"
+              }`}
+            >
+          {t.done ? (
+            <>
+              {t.notes?.trim() && (
+                <p className="whitespace-pre-wrap text-sm text-stone-500">{t.notes}</p>
+              )}
+              {subs.length > 0 && (
+                <ul className="flex flex-col gap-1">
+                  {subs.map((s) => (
+                    <li key={s.id} className="flex items-center gap-2">
+                      <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 text-[10px] ${
+                          s.done
+                            ? "border-[var(--accent-muted)] bg-[var(--accent-muted)] text-white"
+                            : "border-[var(--accent-border)] bg-white text-transparent"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        ✓
+                      </span>
+                      <span
+                        className={`flex-1 text-sm ${
+                          s.done ? "text-stone-400 line-through" : "text-stone-500"
+                        }`}
+                      >
+                        {s.title}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
+          <>
+          <textarea
+            ref={(el) => autoGrow(el)}
+            value={t.notes ?? ""}
+            onChange={(e) => {
+              setNotes(t.id, e.target.value);
+              autoGrow(e.target);
+            }}
+            placeholder="Notes…"
+            rows={2}
+            className="w-full resize-none overflow-hidden rounded-lg border border-[var(--accent-border)] bg-white px-2 py-1 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
+          />
+
+          {subs.length > 0 && (
+            <ul className="flex flex-col gap-1">
+              {subs.map((s) => (
+                <li key={s.id} className="group/sub flex items-center gap-2">
+                  <button
+                    onClick={() => toggleSubtask(t.id, s.id)}
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 text-[10px] transition-colors ${
+                      s.done
+                        ? "border-[var(--accent-muted)] bg-[var(--accent-muted)] text-white"
+                        : "border-[var(--accent-border)] bg-white text-transparent hover:border-[var(--accent-muted)]"
+                    }`}
+                    aria-label={s.done ? "Mark subtask not done" : "Mark subtask done"}
+                  >
+                    ✓
+                  </button>
+                  {editingSubId === s.id ? (
+                    <input
+                      autoFocus
+                      value={editingSubText}
+                      onChange={(e) => setEditingSubText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") commitEditSub(t.id);
+                        else if (e.key === "Escape") cancelEditSub();
+                      }}
+                      onBlur={() => commitEditSub(t.id)}
+                      className="min-w-0 flex-1 rounded-md border border-[var(--accent-border)] bg-white px-1.5 py-0.5 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
+                    />
+                  ) : (
+                    <span
+                      onDoubleClick={() => startEditSub(s)}
+                      className={`flex-1 cursor-text text-sm ${
+                        s.done ? "text-stone-400 line-through" : "text-stone-700"
+                      }`}
+                    >
+                      {s.title}
+                    </span>
+                  )}
+                  <button
+                    onClick={() => removeSubtask(t.id, s.id)}
+                    className="shrink-0 rounded-full p-1 text-sm leading-none text-stone-400 opacity-0 transition-opacity hover:text-stone-600 group-hover/sub:opacity-100"
+                    aria-label="Delete subtask"
+                  >
+                    ✕
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="flex items-center gap-2">
+            <span className="text-stone-400" aria-hidden="true">
+              +
+            </span>
+            <input
+              value={subtaskDraft}
+              onChange={(e) => setSubtaskDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") addSubtask(t.id);
+              }}
+              placeholder="Add subtask"
+              className="min-w-0 flex-1 rounded-md border border-transparent bg-white/70 px-1.5 py-0.5 text-sm text-stone-700 outline-none focus:border-[var(--accent-border)]"
+            />
+          </div>
+          </>
+          )}
+            </div>
+          </div>
+        </div>
+      )}
     </li>
-  );
+    );
+  };
 
   return (
     <section
