@@ -72,10 +72,30 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
   const [dropIdx, setDropIdx] = useState(0);
   const [dragHeight, setDragHeight] = useState(36);
   const [clearConfirm, setClearConfirm] = useState(false);
+  // Subtask drag-reorder mirrors the task-level drag: the row lifts into a floating
+  // card that follows the cursor, leaving a placeholder gap while the rest reflow.
+  const [subDragId, setSubDragId] = useState<string | null>(null);
+  const [subDragTaskId, setSubDragTaskId] = useState<string | null>(null);
+  const [subDropIdx, setSubDropIdx] = useState(0);
+  const [subDragHeight, setSubDragHeight] = useState(28);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const itemRefs = useRef<Map<string, HTMLLIElement>>(new Map());
   const sectionRef = useRef<HTMLElement>(null);
+
+  // Subtask drag refs — all live drag state lives here so the once-mounted pointer
+  // effect never goes stale (same pattern as the task drag above).
+  const subItemRefs = useRef<Map<string, HTMLLIElement>>(new Map());
+  const subPendingRef = useRef<string | null>(null);
+  const subDragIdRef = useRef<string | null>(null);
+  const subDragTaskIdRef = useRef<string | null>(null);
+  const subDragStartXRef = useRef(0);
+  const subDragStartYRef = useRef(0);
+  const subDropIdxRef = useRef(0);
+  const subFloatRef = useRef<HTMLDivElement>(null);
+  const subGrabOffsetYRef = useRef(0);
+  const subLastPointerYRef = useRef(0);
+  const subDragGeomRef = useRef<{ left: number; width: number; height: number } | null>(null);
 
   // All drag state is in refs so the always-mounted pointer effect never goes stale.
   const pendingDragRef = useRef<string | null>(null);
@@ -120,6 +140,20 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
   // Encodes visual order + drag position so FLIP fires on every dropIdx tick during drag.
   const displaySig =
     tasks.map((t) => t.id).join("|") + (dragId ? `|${dragId}@${dropIdx}` : "");
+
+  // Subtask order of the open task + drag position — drives the subtask FLIP effect.
+  const expandedSubSig = (tasks.find((t) => t.id === expandedId)?.subtasks ?? [])
+    .map((s) => s.id)
+    .join("|");
+  const subDisplaySig =
+    expandedSubSig + (subDragId ? `|${subDragId}@${subDropIdx}` : "");
+
+  // The subtask currently floating with the cursor (drives the drag card).
+  const subDragTaskObj = subDragTaskId ? tasks.find((t) => t.id === subDragTaskId) : null;
+  const subDragSub =
+    subDragId && subDragTaskObj
+      ? ((subDragTaskObj.subtasks ?? []).find((s) => s.id === subDragId) ?? null)
+      : null;
 
   function addTask() {
     const t = title.trim();
@@ -176,8 +210,21 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
     setTasks(tasks.filter((t) => t.id !== id));
   }
 
+  /** Shallow-merge a patch into one task. */
+  function updateTask(id: string, patch: Partial<Task>) {
+    setTasks(tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  }
+
+  /** Replace one task's subtask array via a mapper (missing array reads as []). */
+  function updateSubtasks(taskId: string, fn: (subs: Subtask[]) => Subtask[]) {
+    setTasks(
+      tasks.map((t) => (t.id === taskId ? { ...t, subtasks: fn(t.subtasks ?? []) } : t)),
+    );
+  }
+
   function toggleStar(id: string) {
-    setTasks(tasks.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
+    const t = tasks.find((x) => x.id === id);
+    if (t) updateTask(id, { starred: !t.starred });
   }
 
   function startEdit(t: Task) {
@@ -187,9 +234,7 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
 
   function commitEdit() {
     const text = editingText.trim();
-    if (editingId && text) {
-      setTasks(tasks.map((t) => (t.id === editingId ? { ...t, title: text } : t)));
-    }
+    if (editingId && text) updateTask(editingId, { title: text });
     setEditingId(null);
     setEditingText("");
   }
@@ -211,44 +256,25 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
   }
 
   function setNotes(taskId: string, text: string) {
-    setTasks(tasks.map((t) => (t.id === taskId ? { ...t, notes: text } : t)));
+    updateTask(taskId, { notes: text });
   }
 
   function addSubtask(taskId: string) {
     const text = subtaskDraft.trim();
     if (!text) return;
     const sub: Subtask = { id: newId(), title: text, done: false };
-    setTasks(
-      tasks.map((t) =>
-        t.id === taskId ? { ...t, subtasks: [...(t.subtasks ?? []), sub] } : t,
-      ),
-    );
+    updateSubtasks(taskId, (subs) => [...subs, sub]);
     setSubtaskDraft("");
   }
 
   function toggleSubtask(taskId: string, subId: string) {
-    setTasks(
-      tasks.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              subtasks: (t.subtasks ?? []).map((s) =>
-                s.id === subId ? { ...s, done: !s.done } : s,
-              ),
-            }
-          : t,
-      ),
+    updateSubtasks(taskId, (subs) =>
+      subs.map((s) => (s.id === subId ? { ...s, done: !s.done } : s)),
     );
   }
 
   function removeSubtask(taskId: string, subId: string) {
-    setTasks(
-      tasks.map((t) =>
-        t.id === taskId
-          ? { ...t, subtasks: (t.subtasks ?? []).filter((s) => s.id !== subId) }
-          : t,
-      ),
-    );
+    updateSubtasks(taskId, (subs) => subs.filter((s) => s.id !== subId));
   }
 
   function startEditSub(sub: Subtask) {
@@ -259,17 +285,8 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
   function commitEditSub(taskId: string) {
     const text = editingSubText.trim();
     if (editingSubId && text) {
-      setTasks(
-        tasks.map((t) =>
-          t.id === taskId
-            ? {
-                ...t,
-                subtasks: (t.subtasks ?? []).map((s) =>
-                  s.id === editingSubId ? { ...s, title: text } : s,
-                ),
-              }
-            : t,
-        ),
+      updateSubtasks(taskId, (subs) =>
+        subs.map((s) => (s.id === editingSubId ? { ...s, title: text } : s)),
       );
     }
     setEditingSubId(null);
@@ -280,6 +297,30 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
     setEditingSubId(null);
     setEditingSubText("");
   }
+
+  // ---- subtask drag-reorder (mirrors the task drag: arm here, run in the global effect) ----
+  function onSubPointerDown(e: React.PointerEvent, taskId: string, subId: string) {
+    // Let the checkbox / delete button / rename input work normally, and leave the
+    // title alone so it stays selectable / double-click-to-rename (drag via the grip).
+    if ((e.target as HTMLElement).closest("button, input, [data-sub-title]")) return;
+    // Don't let this bubble up and start a task-level drag on the parent <li>.
+    e.stopPropagation();
+    subPendingRef.current = subId;
+    subDragTaskIdRef.current = taskId;
+    subDragStartXRef.current = e.clientX;
+    subDragStartYRef.current = e.clientY;
+  }
+
+  // While a subtask is being dragged, suppress text selection and show a grab cursor.
+  useEffect(() => {
+    if (!subDragId) return;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "grabbing";
+    return () => {
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+  }, [subDragId]);
 
   function formatCompletedAt(ts: number): string {
     const d = new Date(ts);
@@ -384,6 +425,92 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
     };
   }, []); // runs once; live values come from refs
 
+  // ---- subtask drag (mounted once; mirrors the task drag, scoped to one task) ----
+  useEffect(() => {
+    function onMove(e: PointerEvent) {
+      subLastPointerYRef.current = e.clientY;
+      if (!subPendingRef.current) return;
+
+      // Activate once the pointer moves more than 5 px (so clicks stay clicks).
+      if (!subDragIdRef.current) {
+        const dx = e.clientX - subDragStartXRef.current;
+        const dy = e.clientY - subDragStartYRef.current;
+        if (dx * dx + dy * dy < 25) return;
+
+        const subId = subPendingRef.current;
+        const taskId = subDragTaskIdRef.current;
+
+        // Capture the row's geometry before React swaps it for the placeholder.
+        const el = subItemRefs.current.get(subId);
+        if (el) {
+          const r = el.getBoundingClientRect();
+          subDragGeomRef.current = { left: r.left, width: r.width, height: r.height };
+          subGrabOffsetYRef.current = subDragStartYRef.current - r.top;
+          setSubDragHeight(r.height);
+        }
+
+        const subs = tasksRef.current.find((t) => t.id === taskId)?.subtasks ?? [];
+        const idx = subs.findIndex((s) => s.id === subId);
+        subDropIdxRef.current = idx > -1 ? idx : 0;
+        subDragIdRef.current = subId;
+
+        setSubDragId(subId);
+        setSubDragTaskId(taskId);
+        setSubDropIdx(subDropIdxRef.current);
+      }
+
+      // Float card follows the cursor directly — no setState, zero latency.
+      if (subFloatRef.current) {
+        subFloatRef.current.style.top = `${e.clientY - subGrabOffsetYRef.current}px`;
+      }
+
+      const taskId = subDragTaskIdRef.current;
+      const subs = tasksRef.current.find((t) => t.id === taskId)?.subtasks ?? [];
+      const minus = subs.filter((s) => s.id !== subDragIdRef.current);
+      let newIdx = minus.length;
+      for (let i = 0; i < minus.length; i++) {
+        const el = subItemRefs.current.get(minus[i].id);
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (e.clientY < r.top + r.height / 2) { newIdx = i; break; }
+      }
+      if (newIdx !== subDropIdxRef.current) {
+        subDropIdxRef.current = newIdx;
+        setSubDropIdx(newIdx);
+      }
+    }
+
+    function onUp() {
+      if (subDragIdRef.current) {
+        const taskId = subDragTaskIdRef.current;
+        const cur = tasksRef.current;
+        const subs = cur.find((t) => t.id === taskId)?.subtasks ?? [];
+        const dragged = subs.find((s) => s.id === subDragIdRef.current);
+        const minus = subs.filter((s) => s.id !== subDragIdRef.current);
+        if (dragged && taskId) {
+          const di = subDropIdxRef.current;
+          const nextSubs = [...minus.slice(0, di), dragged, ...minus.slice(di)];
+          setTasksRef.current(
+            cur.map((t) => (t.id === taskId ? { ...t, subtasks: nextSubs } : t)),
+          );
+        }
+      }
+      subPendingRef.current = null;
+      subDragIdRef.current = null;
+      setSubDragId(null);
+      setSubDragTaskId(null);
+    }
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, []); // runs once; live values come from refs
+
   // FLIP: glide items from their current visual positions to their new layout positions.
   // Snapshots the current visual state first (handles mid-animation interrupts correctly)
   // so rapid dropIdx changes during drag always animate from wherever items visually are.
@@ -445,6 +572,124 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
     floatRef.current.style.top = `${lastPointerYRef.current - grabOffsetYRef.current}px`;
   }, [dragId]);
 
+  // FLIP for subtask reorder — same snapshot/invert dance as the task FLIP above,
+  // scoped to the open task's subtask rows.
+  useBrowserLayoutEffect(() => {
+    const refs = subItemRefs.current;
+    const currentRects = new Map<string, { top: number; left: number }>();
+    refs.forEach((el, id) => {
+      const r = el.getBoundingClientRect();
+      currentRects.set(id, { top: r.top, left: r.left });
+    });
+    refs.forEach((el) => {
+      el.style.transition = "none";
+      el.style.transform = "";
+    });
+    const newRects = new Map<string, { top: number; left: number }>();
+    refs.forEach((el, id) => {
+      const r = el.getBoundingClientRect();
+      newRects.set(id, { top: r.top, left: r.left });
+    });
+    const moved: HTMLLIElement[] = [];
+    refs.forEach((el, id) => {
+      const prev = currentRects.get(id);
+      const next = newRects.get(id);
+      if (!prev || !next) return;
+      const dx = prev.left - next.left;
+      const dy = prev.top - next.top;
+      if (!dx && !dy) return;
+      el.style.transform = `translate(${dx}px, ${dy}px)`;
+      moved.push(el);
+    });
+    if (moved.length) {
+      void document.body.offsetHeight;
+      for (const el of moved) {
+        el.style.transition = "transform 220ms cubic-bezier(0.2, 0, 0, 1)";
+        el.style.transform = "";
+      }
+    }
+  }, [subDisplaySig]);
+
+  // Position the subtask float card the first frame it appears (before paint).
+  useBrowserLayoutEffect(() => {
+    if (!subDragId || !subFloatRef.current || !subDragGeomRef.current) return;
+    const g = subDragGeomRef.current;
+    subFloatRef.current.style.left = `${g.left}px`;
+    subFloatRef.current.style.width = `${g.width}px`;
+    subFloatRef.current.style.top = `${subLastPointerYRef.current - subGrabOffsetYRef.current}px`;
+  }, [subDragId]);
+
+  /** One subtask row. `readOnly` (completed parent) drops the toggle/edit/delete
+   *  controls and shows the title statically. */
+  const renderSubtask = (taskId: string, s: Subtask, readOnly: boolean) => (
+    <li
+      key={s.id}
+      ref={
+        readOnly
+          ? undefined
+          : (el) => {
+              const m = subItemRefs.current;
+              if (el) m.set(s.id, el);
+              else m.delete(s.id);
+            }
+      }
+      onPointerDown={readOnly ? undefined : (e) => onSubPointerDown(e, taskId, s.id)}
+      className={`flex items-center gap-2 rounded-md ${
+        readOnly ? "" : "group/sub cursor-grab"
+      } ${editingSubId === s.id ? "cursor-text" : ""}`}
+    >
+      {!readOnly && (
+        <span
+          className="flex w-3.5 shrink-0 cursor-grab justify-center text-stone-300 opacity-0 transition-opacity group-hover/sub:opacity-100"
+          aria-hidden="true"
+        >
+          <DragHandle />
+        </span>
+      )}
+      <CheckCircle
+        done={s.done}
+        onClick={readOnly ? undefined : () => toggleSubtask(taskId, s.id)}
+        label={s.done ? "Mark subtask not done" : "Mark subtask done"}
+      />
+      {!readOnly && editingSubId === s.id ? (
+        <input
+          autoFocus
+          value={editingSubText}
+          onChange={(e) => setEditingSubText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commitEditSub(taskId);
+            else if (e.key === "Escape") cancelEditSub();
+          }}
+          onBlur={() => commitEditSub(taskId)}
+          className="min-w-0 flex-1 rounded-md border border-[var(--accent-border)] bg-white px-1.5 py-0.5 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
+        />
+      ) : (
+        <span
+          data-sub-title
+          onDoubleClick={readOnly ? undefined : () => startEditSub(s)}
+          className={`flex-1 text-sm ${readOnly ? "" : "cursor-text"} ${
+            s.done
+              ? "text-stone-400 line-through"
+              : readOnly
+                ? "text-stone-500"
+                : "text-stone-700"
+          }`}
+        >
+          {s.title}
+        </span>
+      )}
+      {!readOnly && (
+        <button
+          onClick={() => removeSubtask(taskId, s.id)}
+          className="shrink-0 rounded-full p-1 text-sm leading-none text-stone-400 opacity-0 transition-opacity hover:text-stone-600 group-hover/sub:opacity-100"
+          aria-label="Delete subtask"
+        >
+          ✕
+        </button>
+      )}
+    </li>
+  );
+
   const renderTask = (t: Task) => {
     const subs = t.subtasks ?? [];
     const subDone = subs.filter((s) => s.done).length;
@@ -452,6 +697,10 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
     // Completed tasks can expand too, but only to view their detail (read-only).
     const canExpand = !t.done || hasDetail;
     const isExpanded = expandedId === t.id && canExpand;
+
+    // While a subtask of this task is dragging, drop it from the list and show a gap.
+    const subDragging = subDragId !== null && subDragTaskId === t.id;
+    const subMinus = subDragging ? subs.filter((s) => s.id !== subDragId) : subs;
 
     return (
     <li
@@ -505,34 +754,16 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
               hasDetail || isExpanded ? "opacity-100" : "opacity-0 group-hover:opacity-100"
             }`}
           >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className={`transition-transform duration-200 ${isExpanded ? "rotate-90" : ""}`}
-              aria-hidden="true"
-            >
-              <path d="M9 6l6 6-6 6" />
-            </svg>
+            <Chevron open={isExpanded} />
           </button>
         )}
       </div>
-      <button
+      <CheckCircle
+        done={t.done}
+        size="md"
         onClick={() => toggle(t.id)}
-        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-xs transition-colors ${
-          t.done
-            ? "border-[var(--accent-muted)] bg-[var(--accent-muted)] text-white"
-            : "border-[var(--accent-border)] bg-white text-transparent hover:border-[var(--accent-muted)]"
-        }`}
-        aria-label={t.done ? "Mark not done" : "Mark done"}
-      >
-        ✓
-      </button>
+        label={t.done ? "Mark not done" : "Mark done"}
+      />
       {editingId === t.id ? (
         <input
           ref={inputRef}
@@ -618,27 +849,7 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
               )}
               {subs.length > 0 && (
                 <ul className="flex flex-col gap-1">
-                  {subs.map((s) => (
-                    <li key={s.id} className="flex items-center gap-2">
-                      <span
-                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 text-[10px] ${
-                          s.done
-                            ? "border-[var(--accent-muted)] bg-[var(--accent-muted)] text-white"
-                            : "border-[var(--accent-border)] bg-white text-transparent"
-                        }`}
-                        aria-hidden="true"
-                      >
-                        ✓
-                      </span>
-                      <span
-                        className={`flex-1 text-sm ${
-                          s.done ? "text-stone-400 line-through" : "text-stone-500"
-                        }`}
-                      >
-                        {s.title}
-                      </span>
-                    </li>
-                  ))}
+                  {subs.map((s) => renderSubtask(t.id, s, true))}
                 </ul>
               )}
             </>
@@ -658,50 +869,21 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
 
           {subs.length > 0 && (
             <ul className="flex flex-col gap-1">
-              {subs.map((s) => (
-                <li key={s.id} className="group/sub flex items-center gap-2">
-                  <button
-                    onClick={() => toggleSubtask(t.id, s.id)}
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 text-[10px] transition-colors ${
-                      s.done
-                        ? "border-[var(--accent-muted)] bg-[var(--accent-muted)] text-white"
-                        : "border-[var(--accent-border)] bg-white text-transparent hover:border-[var(--accent-muted)]"
-                    }`}
-                    aria-label={s.done ? "Mark subtask not done" : "Mark subtask done"}
-                  >
-                    ✓
-                  </button>
-                  {editingSubId === s.id ? (
-                    <input
-                      autoFocus
-                      value={editingSubText}
-                      onChange={(e) => setEditingSubText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") commitEditSub(t.id);
-                        else if (e.key === "Escape") cancelEditSub();
-                      }}
-                      onBlur={() => commitEditSub(t.id)}
-                      className="min-w-0 flex-1 rounded-md border border-[var(--accent-border)] bg-white px-1.5 py-0.5 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
-                    />
-                  ) : (
-                    <span
-                      onDoubleClick={() => startEditSub(s)}
-                      className={`flex-1 cursor-text text-sm ${
-                        s.done ? "text-stone-400 line-through" : "text-stone-700"
-                      }`}
-                    >
-                      {s.title}
-                    </span>
-                  )}
-                  <button
-                    onClick={() => removeSubtask(t.id, s.id)}
-                    className="shrink-0 rounded-full p-1 text-sm leading-none text-stone-400 opacity-0 transition-opacity hover:text-stone-600 group-hover/sub:opacity-100"
-                    aria-label="Delete subtask"
-                  >
-                    ✕
-                  </button>
-                </li>
-              ))}
+              {subDragging
+                ? [
+                    ...subMinus
+                      .slice(0, subDropIdx)
+                      .map((s) => renderSubtask(t.id, s, false)),
+                    <li
+                      key="sub-placeholder"
+                      style={{ height: subDragHeight }}
+                      aria-hidden="true"
+                    />,
+                    ...subMinus
+                      .slice(subDropIdx)
+                      .map((s) => renderSubtask(t.id, s, false)),
+                  ]
+                : subs.map((s) => renderSubtask(t.id, s, false))}
             </ul>
           )}
 
@@ -790,20 +972,7 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
                 aria-expanded={showCompleted}
                 className="flex flex-1 items-center gap-1.5 rounded-lg px-1 py-1 text-sm font-medium text-stone-500 transition-colors hover:bg-[var(--accent-light)]"
               >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className={`transition-transform duration-200 ${showCompleted ? "rotate-90" : ""}`}
-                  aria-hidden="true"
-                >
-                  <path d="M9 6l6 6-6 6" />
-                </svg>
+                <Chevron open={showCompleted} size={16} />
                 Completed ({done.length})
               </button>
               {clearConfirm ? (
@@ -860,7 +1029,79 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
           </div>,
           document.body,
         )}
+
+      {/* Float card for a dragged subtask — same portal trick as the task card. */}
+      {subDragSub &&
+        createPortal(
+          <div
+            ref={subFloatRef}
+            className="pointer-events-none fixed z-50 flex items-center gap-2 rounded-lg bg-white px-2 py-1 shadow-xl ring-1 ring-[var(--accent-border)]"
+            style={{ top: 0, left: 0, width: 0 }}
+          >
+            <span className="flex w-3.5 shrink-0 justify-center text-stone-400" aria-hidden="true">
+              <DragHandle />
+            </span>
+            <CheckCircle done={subDragSub.done} />
+            <span className="flex-1 truncate text-sm text-stone-700">
+              {subDragSub.title}
+            </span>
+          </div>,
+          document.body,
+        )}
     </section>
+  );
+}
+
+/** Round check indicator. Renders a <button> when `onClick` is given, else a
+ *  read-only <span>. `md` is the task checkbox size; default `sm` is for subtasks. */
+function CheckCircle({
+  done,
+  size = "sm",
+  onClick,
+  label,
+}: {
+  done: boolean;
+  size?: "sm" | "md";
+  onClick?: () => void;
+  label?: string;
+}) {
+  const dims = size === "md" ? "h-5 w-5 text-xs" : "h-4 w-4 text-[10px]";
+  const base = `flex ${dims} shrink-0 items-center justify-center rounded-full border-2 transition-colors`;
+  const color = done
+    ? "border-[var(--accent-muted)] bg-[var(--accent-muted)] text-white"
+    : "border-[var(--accent-border)] bg-white text-transparent";
+  const hover = onClick && !done ? " hover:border-[var(--accent-muted)]" : "";
+  if (!onClick) {
+    return (
+      <span className={`${base} ${color}`} aria-hidden="true">
+        ✓
+      </span>
+    );
+  }
+  return (
+    <button onClick={onClick} className={`${base} ${color}${hover}`} aria-label={label}>
+      ✓
+    </button>
+  );
+}
+
+/** Right-pointing chevron that rotates to point down when `open`. */
+function Chevron({ open, size = 14 }: { open: boolean; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`transition-transform duration-200 ${open ? "rotate-90" : ""}`}
+      aria-hidden="true"
+    >
+      <path d="M9 6l6 6-6 6" />
+    </svg>
   );
 }
 
