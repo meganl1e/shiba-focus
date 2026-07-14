@@ -678,7 +678,7 @@ export default function TaskList({
     >
       {!readOnly && (
         <span
-          className="flex w-3.5 shrink-0 cursor-grab justify-center text-stone-300 opacity-0 transition-opacity group-hover/sub:opacity-100"
+          className="flex w-3.5 shrink-0 cursor-grab justify-center text-stone-300 opacity-100 transition-opacity md:opacity-0 md:group-hover/sub:opacity-100"
           aria-hidden="true"
         >
           <DragHandle />
@@ -719,7 +719,7 @@ export default function TaskList({
       {!readOnly && (
         <button
           onClick={() => removeSubtask(taskId, s.id)}
-          className="shrink-0 rounded-full p-1 text-sm leading-none text-stone-400 opacity-0 transition-opacity hover:text-stone-600 group-hover/sub:opacity-100"
+          className="shrink-0 rounded-full p-1 text-sm leading-none text-stone-400 opacity-100 transition-opacity hover:text-stone-600 md:opacity-0 md:group-hover/sub:opacity-100"
           aria-label="Delete subtask"
         >
           ✕
@@ -748,28 +748,31 @@ export default function TaskList({
         if (el) m.set(t.id, el);
         else m.delete(t.id);
       }}
-      onPointerDown={
-        !t.done
-          ? (e) => {
-              const target = e.target as HTMLElement;
-              if (
-                target.closest("button") ||
-                target.closest("input") ||
-                target.closest("textarea")
-              )
-                return;
-              pendingDragRef.current = t.id;
-              dragStartX.current = e.clientX;
-              dragStartY.current = e.clientY;
-            }
-          : undefined
-      }
       className={`group flex flex-col rounded-2xl px-3 py-2 transition-colors ${
         t.starred && !t.done ? "bg-[var(--accent-light)] ring-1 ring-[var(--accent-border)]" : "bg-[var(--accent-light)]/60"
-      } ${!t.done ? "cursor-grab" : ""}`}
+      }`}
     >
+      {/* Drag only from the main row — not notes/subtasks — so subtask reorder works. */}
       <div
-        className={`flex w-full items-center gap-3 ${canExpand ? "cursor-pointer" : ""}`}
+        className={`flex w-full items-center gap-3 ${
+          !t.done ? "cursor-grab" : canExpand ? "cursor-pointer" : ""
+        }`}
+        onPointerDown={
+          !t.done
+            ? (e) => {
+                const target = e.target as HTMLElement;
+                if (
+                  target.closest("button") ||
+                  target.closest("input") ||
+                  target.closest("textarea")
+                )
+                  return;
+                pendingDragRef.current = t.id;
+                dragStartX.current = e.clientX;
+                dragStartY.current = e.clientY;
+              }
+            : undefined
+        }
         onClick={(e) => {
           if (!canExpand) return;
           if (clickSuppressRef.current) {
@@ -789,7 +792,9 @@ export default function TaskList({
             aria-label={isExpanded ? "Hide details" : "Show details"}
             title="Details"
             className={`text-stone-400 transition-opacity hover:text-stone-600 ${
-              hasDetail || isExpanded ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+              hasDetail || isExpanded
+                ? "opacity-100"
+                : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
             }`}
           >
             <Chevron open={isExpanded} />
@@ -823,7 +828,7 @@ export default function TaskList({
           >
             {t.title}
             {t.done && t.completedAt && (
-              <span className="ml-2 text-xs text-stone-400 opacity-0 transition-opacity group-hover:opacity-100">
+              <span className="ml-2 text-xs text-stone-400 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
                 · done {formatCompletedAt(t.completedAt)}
               </span>
             )}
@@ -845,7 +850,7 @@ export default function TaskList({
       <div className="flex shrink-0 items-center gap-1">
         <button
           onClick={() => remove(t.id)}
-          className="rounded-full p-1.5 text-base leading-none text-stone-400 opacity-0 transition-opacity hover:text-stone-600 group-hover:opacity-100"
+          className="rounded-full p-1.5 text-base leading-none text-stone-400 opacity-100 transition-opacity hover:text-stone-600 md:opacity-0 md:group-hover:opacity-100"
           aria-label="Delete task"
         >
           ✕
@@ -856,7 +861,7 @@ export default function TaskList({
             className={`rounded-full p-1.5 transition-colors hover:bg-[var(--accent-light)] ${
               t.starred
                 ? "text-[var(--accent-muted)]"
-                : "text-stone-400 opacity-0 hover:text-[var(--accent)] group-hover:opacity-100"
+                : "text-stone-400 opacity-100 hover:text-[var(--accent)] md:opacity-0 md:group-hover:opacity-100"
             }`}
             aria-label={t.starred ? "Unstar task" : "Star task"}
             title={t.starred ? "Unstar" : "Star"}
@@ -938,6 +943,12 @@ export default function TaskList({
               placeholder="Add subtask"
               className="min-w-0 flex-1 rounded-md border border-transparent bg-white/70 px-1.5 py-0.5 text-sm text-stone-700 outline-none focus:border-[var(--accent-border)]"
             />
+            <button
+              onClick={() => addSubtask(t.id)}
+              className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1 text-xs text-white transition-colors hover:bg-[var(--accent-dark)]"
+            >
+              Add
+            </button>
           </div>
           </>
           )}
