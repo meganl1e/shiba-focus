@@ -8,6 +8,8 @@ import { playAlarm } from "@/lib/sound";
 
 export const DEFAULT_NAME = "Mochi";
 
+type Draft = { name: string; coat: Coat; theme: Theme; alarm: AlarmSound };
+
 const ALARM_OPTIONS: { value: AlarmSound; emoji: string; label: string }[] = [
   { value: "chime", emoji: "🎵", label: "Chime" },
   { value: "bell",  emoji: "🔔", label: "Bell" },
@@ -44,34 +46,34 @@ export default function ShibaSettings({
   onAlarmMutedChange: (v: boolean) => void;
   onSave: (next: { name: string; coat: Coat; theme: Theme; alarm: AlarmSound }) => void;
 }) {
-  const [draftName, setDraftName] = useState(name);
-  const [draftCoat, setDraftCoat] = useState<Coat>(coat);
-  const [draftTheme, setDraftTheme] = useState<Theme>(theme);
-  const [draftAlarm, setDraftAlarm] = useState<AlarmSound>(alarmSound);
+  // Single source of truth for the committed (draft + Save) settings.
+  // To add a setting: add it to Draft + the `live` object, then wire its input
+  // to `draft.<x>` / `set("<x>", …)`. Reset, dirty check, and save come for free.
+  const live: Draft = { name, coat, theme, alarm: alarmSound };
+  const [draft, setDraft] = useState<Draft>(live);
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) =>
+    setDraft((d) => ({ ...d, [k]: v }));
 
-  // Reset drafts to live values each time the modal opens.
-  useEffect(() => {
-    if (open) {
-      setDraftName(name);
-      setDraftCoat(coat);
-      setDraftTheme(theme);
-      setDraftAlarm(alarmSound);
-    }
-  }, [open, name, coat, theme, alarmSound]);
+  // Reset the draft to live values each time the modal opens. Done during
+  // render (not in an effect) per React's "adjust state on prop change" pattern.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setDraft(live);
+  }
 
   // Live preview: apply the draft theme to the DOM immediately as user picks.
   useEffect(() => {
     if (open) {
-      document.documentElement.dataset.theme = draftTheme;
+      document.documentElement.dataset.theme = draft.theme;
     }
-  }, [open, draftTheme]);
+  }, [open, draft.theme]);
 
-  const cleanName = draftName.trim() || DEFAULT_NAME;
-  const dirty =
-    cleanName !== name ||
-    draftCoat !== coat ||
-    draftTheme !== theme ||
-    draftAlarm !== alarmSound;
+  const cleanName = draft.name.trim() || DEFAULT_NAME;
+  const normalized: Draft = { ...draft, name: cleanName };
+  const dirty = (Object.keys(live) as (keyof Draft)[]).some(
+    (k) => normalized[k] !== live[k]
+  );
 
   function handleClose() {
     document.documentElement.dataset.theme = theme;
@@ -79,7 +81,7 @@ export default function ShibaSettings({
   }
 
   function save() {
-    onSave({ name: cleanName, coat: draftCoat, theme: draftTheme, alarm: draftAlarm });
+    onSave({ name: cleanName, coat: draft.coat, theme: draft.theme, alarm: draft.alarm });
     onClose();
   }
 
@@ -118,8 +120,8 @@ export default function ShibaSettings({
           <span className="text-xs uppercase tracking-wide text-stone-500">Name</span>
           <input
             type="text"
-            value={draftName}
-            onChange={(e) => setDraftName(e.target.value)}
+            value={draft.name}
+            onChange={(e) => set("name", e.target.value)}
             maxLength={20}
             placeholder={DEFAULT_NAME}
             className="mt-1.5 w-full rounded-xl border border-[var(--accent-border)] bg-[var(--accent-light)] px-3 py-2 text-sm text-stone-800 outline-none transition-colors focus:border-[var(--accent-muted)] focus:bg-white"
@@ -129,14 +131,14 @@ export default function ShibaSettings({
         <div className="mt-5">
           <span className="text-xs uppercase tracking-wide text-stone-500">Coat</span>
           <div className="mt-2">
-            <CoatPicker coat={draftCoat} onChange={setDraftCoat} />
+            <CoatPicker coat={draft.coat} onChange={(v) => set("coat", v)} />
           </div>
         </div>
 
         <div className="mt-5">
           <span className="text-xs uppercase tracking-wide text-stone-500">Theme</span>
           <div className="mt-2">
-            <ThemePicker theme={draftTheme} onChange={setDraftTheme} />
+            <ThemePicker theme={draft.theme} onChange={(v) => set("theme", v)} />
           </div>
         </div>
 
@@ -169,11 +171,11 @@ export default function ShibaSettings({
                 key={value}
                 type="button"
                 onClick={() => {
-                  setDraftAlarm(value);
+                  set("alarm", value);
                   playAlarm(value, alarmMuted ? 0.5 : alarmVolume);
                 }}
                 className={`flex flex-col items-center gap-0.5 rounded-xl border py-2 text-center transition-colors ${
-                  draftAlarm === value
+                  draft.alarm === value
                     ? "border-[var(--accent-muted)] bg-[var(--accent-light)]"
                     : "border-[var(--accent-border)] bg-white hover:bg-[var(--accent-light)]"
                 }`}

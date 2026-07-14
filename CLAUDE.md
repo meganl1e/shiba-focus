@@ -73,12 +73,13 @@ A local-only web app: a cute **pixel-art Shiba Inu companion** ("Mochi") that ke
 
 ## Settings modal rules (STRICT — never skip these)
 
-Every setting added to `components/ShibaSettings.tsx` **must** go through the full save flow:
+Committed settings live in a **single `draft` object** (one source of truth). The `live` object, the open-reset, the `dirty` check, and `save()` all iterate that object, so most wiring is automatic. To add a setting:
 
-1. **Draft state** — add a `draft<Name>` useState initialised from the prop, reset in the `useEffect` that fires on `open`.
-2. **Dirty check** — include `draft<Name> !== <liveProp>` in the `dirty` expression so Save activates.
-3. **`save()` call** — pass `<name>: draft<Name>` in the `onSave(...)` object.
-4. **`onSave` type** — add the field to the `onSave` prop type in ShibaSettings and to the handler in `app/page.tsx`.
+1. **`Draft` type + `live`** — add the field to the `Draft` type and the `live` object. This alone gets it reset-on-open and dirty-checked for free (the `dirty` check compares `draft` vs `live` generically).
+2. **Input** — bind the control to `draft.<x>` and `set("<x>", …)`.
+3. **`save()` / `onSave` type** — the `save()` call spreads `draft`, so just add the field to the `onSave` prop type in ShibaSettings and to the handler in `app/page.tsx`.
+
+TypeScript will catch a missing `Draft` field, but **not** a missing input binding — don't forget step 2.
 
 **Exception:** settings that are genuinely immediate-feedback controls (toggles/sliders where the user expects to hear/see the effect instantly, e.g. volume slider, sound-on toggle) may skip the draft/save flow and call their `on<X>Change` prop directly. When in doubt, use the draft flow — it is always safe.
 
