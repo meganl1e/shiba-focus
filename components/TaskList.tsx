@@ -119,10 +119,57 @@ export default function TaskList({
   const dragGeomRef = useRef<{ left: number; width: number; height: number } | null>(null);
   // Set after a real drag so the click that browsers fire on pointerup doesn't toggle expand.
   const clickSuppressRef = useRef(false);
+  // Long-press-to-rename on touch (double-click remains for mouse).
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
   const setTasksRef = useRef(setTasks);
   setTasksRef.current = setTasks;
+
+  const LONG_PRESS_MS = 450;
+  const LONG_PRESS_MOVE_PX2 = 64; // 8px²
+
+  function clearLongPress() {
+    if (longPressTimerRef.current !== null) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  }
+
+  /** Touch/pen: hold to rename. Mouse: no-op here (double-click handles it). */
+  function titleRenamePointerProps(onRename: () => void) {
+    return {
+      onDoubleClick: onRename,
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.pointerType === "mouse") return;
+        clearLongPress();
+        longPressOriginRef.current = { x: e.clientX, y: e.clientY };
+        longPressTimerRef.current = setTimeout(() => {
+          longPressTimerRef.current = null;
+          longPressOriginRef.current = null;
+          // Don't let the still-down pointer turn into a drag after rename opens.
+          pendingDragRef.current = null;
+          subPendingRef.current = null;
+          clickSuppressRef.current = true;
+          onRename();
+        }, LONG_PRESS_MS);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const o = longPressOriginRef.current;
+        if (!o || longPressTimerRef.current === null) return;
+        const dx = e.clientX - o.x;
+        const dy = e.clientY - o.y;
+        if (dx * dx + dy * dy > LONG_PRESS_MOVE_PX2) clearLongPress();
+      },
+      onPointerUp: clearLongPress,
+      onPointerCancel: clearLongPress,
+      onContextMenu: (e: React.MouseEvent) => {
+        e.preventDefault();
+      },
+    };
+  }
 
   const remaining = tasks.filter((t) => !t.done).length;
   const completed = tasks.length - remaining;
@@ -357,12 +404,10 @@ export default function TaskList({
     setEditingSubText("");
   }
 
-  // ---- subtask drag-reorder (mirrors the task drag: arm here, run in the global effect) ----
+  // ---- subtask drag-reorder (same pattern as main tasks: arm on the row) ----
   function onSubPointerDown(e: React.PointerEvent, taskId: string, subId: string) {
-    // Let the checkbox / delete button / rename input work normally, and leave the
-    // title alone so it stays selectable / double-click-to-rename (drag via the grip).
-    if ((e.target as HTMLElement).closest("button, input, [data-sub-title]")) return;
-    // Don't let this bubble up and start a task-level drag on the parent <li>.
+    // Let the checkbox / delete / rename input work normally; drag from the rest of the row.
+    if ((e.target as HTMLElement).closest("button, input, textarea")) return;
     e.stopPropagation();
     subPendingRef.current = subId;
     subDragTaskIdRef.current = taskId;
@@ -370,11 +415,10 @@ export default function TaskList({
     subDragStartYRef.current = e.clientY;
   }
 
-  // While a subtask is being dragged, suppress text selection and show a grab cursor.
+  // While a subtask is being dragged, keep selection suppressed (cursor is set in onMove).
   useEffect(() => {
     if (!subDragId) return;
     document.body.style.userSelect = "none";
-    document.body.style.cursor = "grabbing";
     return () => {
       document.body.style.userSelect = "";
       document.body.style.cursor = "";
@@ -397,6 +441,8 @@ export default function TaskList({
       inputRef.current.select();
     }
   }, [editingId]);
+
+  useEffect(() => () => clearLongPress(), []);
 
   // ---- pointer-based drag (mounted once; all live state accessed via refs) ----
   useEffect(() => {
@@ -425,6 +471,12 @@ export default function TaskList({
         const idx = activeTasks.findIndex((t) => t.id === taskId);
         dropIdxRef.current = idx > -1 ? idx : 0;
         dragIdRef.current = taskId;
+
+        if (longPressTimerRef.current !== null) {
+          clearTimeout(longPressTimerRef.current);
+          longPressTimerRef.current = null;
+        }
+        longPressOriginRef.current = null;
 
         setDragId(taskId);
         setDropIdx(dropIdxRef.current);
@@ -513,9 +565,17 @@ export default function TaskList({
         subDropIdxRef.current = idx > -1 ? idx : 0;
         subDragIdRef.current = subId;
 
+        if (longPressTimerRef.current !== null) {
+          clearTimeout(longPressTimerRef.current);
+          longPressTimerRef.current = null;
+        }
+        longPressOriginRef.current = null;
+
         setSubDragId(subId);
         setSubDragTaskId(taskId);
         setSubDropIdx(subDropIdxRef.current);
+        document.body.style.cursor = "grabbing";
+        document.body.style.userSelect = "none";
       }
 
       // Float card follows the cursor directly — no setState, zero latency.
@@ -553,6 +613,8 @@ export default function TaskList({
             cur.map((t) => (t.id === taskId ? { ...t, subtasks: nextSubs } : t)),
           );
         }
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
       }
       subPendingRef.current = null;
       subDragIdRef.current = null;
@@ -695,16 +757,8 @@ export default function TaskList({
       onPointerDown={readOnly ? undefined : (e) => onSubPointerDown(e, taskId, s.id)}
       className={`flex items-center gap-2 rounded-md ${
         readOnly ? "" : "group/sub cursor-grab"
-      } ${editingSubId === s.id ? "cursor-text" : ""}`}
+      }`}
     >
-      {!readOnly && (
-        <span
-          className="flex w-3.5 shrink-0 cursor-grab justify-center text-stone-300 opacity-100 transition-opacity md:opacity-0 md:group-hover/sub:opacity-100"
-          aria-hidden="true"
-        >
-          <DragHandle />
-        </span>
-      )}
       <CheckCircle
         done={s.done}
         onClick={readOnly ? undefined : () => toggleSubtask(taskId, s.id)}
@@ -723,19 +777,21 @@ export default function TaskList({
           className="min-w-0 flex-1 rounded-md border border-[var(--accent-border)] bg-white px-1.5 py-0.5 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
         />
       ) : (
-        <span
-          data-sub-title
-          onDoubleClick={readOnly ? undefined : () => startEditSub(s)}
-          className={`flex-1 text-sm ${readOnly ? "" : "cursor-text"} ${
-            s.done
-              ? "text-stone-400 line-through"
-              : readOnly
-                ? "text-stone-500"
-                : "text-stone-700"
-          }`}
-        >
-          {s.title}
-        </span>
+        <div className="min-w-0 flex-1">
+          <span
+            data-sub-title
+            {...(readOnly ? {} : titleRenamePointerProps(() => startEditSub(s)))}
+            className={`inline-block max-w-full touch-manipulation select-none break-words [overflow-wrap:anywhere] text-sm ${
+              s.done
+                ? "cursor-default text-stone-400 line-through"
+                : readOnly
+                  ? "text-stone-500"
+                  : "cursor-text text-stone-700"
+            }`}
+          >
+            {s.title}
+          </span>
+        </div>
       )}
       {!readOnly && (
         <button
@@ -824,11 +880,13 @@ export default function TaskList({
           className="min-w-0 flex-1 rounded-lg border border-[var(--accent-border)] bg-white px-2 py-1 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
         />
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span
             data-task-title
-            onDoubleClick={() => !t.done && startEdit(t)}
-            className={`text-sm ${t.done ? "cursor-default text-stone-400" : "cursor-text text-stone-700"}`}
+            {...(!t.done ? titleRenamePointerProps(() => startEdit(t)) : {})}
+            className={`min-w-0 max-w-full touch-manipulation select-none break-words [overflow-wrap:anywhere] text-sm ${
+              t.done ? "cursor-default text-stone-400" : "cursor-text text-stone-700"
+            }`}
           >
             {t.title}
             {t.done && t.completedAt && (
@@ -839,7 +897,7 @@ export default function TaskList({
           </span>
           {!t.done && subs.length > 0 && (
             <span
-              className={`shrink-0 rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
+              className={`shrink-0 text-xs tabular-nums ${
                 subDone === subs.length
                   ? "text-[var(--accent-muted)]"
                   : "text-stone-400"
@@ -1072,9 +1130,6 @@ export default function TaskList({
             }`}
             style={{ top: 0, left: 0, width: 0 }}
           >
-            <span className="shrink-0 select-none text-stone-400" aria-hidden="true">
-              <DragHandle />
-            </span>
             <span className="flex-1 truncate text-sm text-stone-700">{dragTask.title}</span>
             {dragTask.starred && (
               <span className="shrink-0 text-[var(--accent-muted)]">
@@ -1093,9 +1148,6 @@ export default function TaskList({
             className="pointer-events-none fixed z-50 flex items-center gap-2 rounded-lg bg-white px-2 py-1 shadow-xl ring-1 ring-[var(--accent-border)]"
             style={{ top: 0, left: 0, width: 0 }}
           >
-            <span className="flex w-3.5 shrink-0 justify-center text-stone-400" aria-hidden="true">
-              <DragHandle />
-            </span>
             <CheckCircle done={subDragSub.done} />
             <span className="flex-1 truncate text-sm text-stone-700">
               {subDragSub.title}
@@ -1174,19 +1226,6 @@ function StarIcon({ filled }: { filled: boolean }) {
       aria-hidden="true"
     >
       <polygon points="12,3 14.94,7.95 20.56,9.22 16.76,13.55 17.29,19.28 12,17 6.71,19.28 7.24,13.55 3.44,9.22 9.06,7.95" />
-    </svg>
-  );
-}
-
-function DragHandle() {
-  return (
-    <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
-      <circle cx="3" cy="2.5" r="1.3" />
-      <circle cx="7" cy="2.5" r="1.3" />
-      <circle cx="3" cy="7" r="1.3" />
-      <circle cx="7" cy="7" r="1.3" />
-      <circle cx="3" cy="11.5" r="1.3" />
-      <circle cx="7" cy="11.5" r="1.3" />
     </svg>
   );
 }
