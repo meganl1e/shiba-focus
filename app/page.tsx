@@ -52,6 +52,7 @@ export default function Home() {
     streak,
     recordSession,
     recordTask,
+    unrecordTask,
   } = useFocusStats();
   const { requestPermission, sendNotification } = useNotifications();
   const [ambient, setAmbient] = useState<Expression>("idle");
@@ -326,7 +327,7 @@ export default function Home() {
             tasksToday={tasksToday}
             tasksTotal={tasksTotal}
           />
-          <TaskList onEvent={notify} soundOn={soundOn} />
+          <TaskList onEvent={notify} onUncomplete={unrecordTask} soundOn={soundOn} />
         </div>
 
       </main>

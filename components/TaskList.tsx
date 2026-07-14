@@ -56,7 +56,16 @@ function playChime() {
   }
 }
 
-export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundOn: boolean }) {
+export default function TaskList({
+  onEvent,
+  onUncomplete,
+  soundOn,
+}: {
+  onEvent: Notify;
+  /** Called when a completed item is un-checked, so the stats can be decremented. */
+  onUncomplete: () => void;
+  soundOn: boolean;
+}) {
   const [tasks, setTasks] = useLocalStorage<Task[]>("shiba.tasks", []);
   const [title, setTitle] = useState("");
   const [burst, setBurst] = useState(0);
@@ -201,6 +210,8 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
         tasksRemaining: next.filter((t) => !t.done).length,
         tasksCompleted: next.filter((t) => t.done).length,
       });
+    } else {
+      onUncomplete();
     }
 
     setTasks(next);
@@ -268,9 +279,36 @@ export default function TaskList({ onEvent, soundOn }: { onEvent: Notify; soundO
   }
 
   function toggleSubtask(taskId: string, subId: string) {
+    const sub = tasks.find((t) => t.id === taskId)?.subtasks?.find((s) => s.id === subId);
+    const willComplete = sub ? !sub.done : false;
+
     updateSubtasks(taskId, (subs) =>
       subs.map((s) => (s.id === subId ? { ...s, done: !s.done } : s)),
     );
+
+    // Finishing a subtask behaves just like finishing a task: confetti + chime,
+    // and the Shiba reacts + it counts toward the stats.
+    if (willComplete) {
+      const el = subItemRefs.current.get(subId);
+      const section = sectionRef.current;
+      if (el && section) {
+        const li = el.getBoundingClientRect();
+        const sec = section.getBoundingClientRect();
+        setBurstPos({
+          top: li.top - sec.top + li.height / 2,
+          left: li.left - sec.left + li.width / 2,
+        });
+      }
+      setBurst((b) => b + 1);
+      if (soundOn) playChime();
+      onEvent("task_completed", {
+        taskTitle: sub?.title,
+        tasksRemaining: tasks.filter((t) => !t.done).length,
+        tasksCompleted: tasks.filter((t) => t.done).length,
+      });
+    } else {
+      onUncomplete();
+    }
   }
 
   function removeSubtask(taskId: string, subId: string) {

@@ -41,6 +41,7 @@ export interface FocusStatsView {
   streak: number;
   recordSession: () => void;
   recordTask: () => void;
+  unrecordTask: () => void;
 }
 
 /**
@@ -114,6 +115,23 @@ export function useFocusStats(): FocusStatsView {
     });
   }, [setRaw]);
 
+  // Reverse a recordTask (e.g. a completed item was un-checked). Floored at 0 so
+  // the counts can never go negative across a day rollover.
+  const unrecordTask = useCallback(() => {
+    const today = dayKey(new Date());
+    setRaw((prev) => {
+      const rolled =
+        prev.day === today
+          ? prev
+          : { ...prev, day: today, sessionsToday: 0, tasksToday: 0 };
+      return {
+        ...rolled,
+        tasksToday: Math.max(0, rolled.tasksToday - 1),
+        tasksTotal: Math.max(0, rolled.tasksTotal - 1),
+      };
+    });
+  }, [setRaw]);
+
   return {
     sessionsToday: raw.sessionsToday,
     tasksToday: raw.tasksToday,
@@ -121,5 +139,6 @@ export function useFocusStats(): FocusStatsView {
     streak: raw.streak,
     recordSession,
     recordTask,
+    unrecordTask,
   };
 }
