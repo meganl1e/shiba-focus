@@ -36,6 +36,7 @@ export default function ShibaCompanion({
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const reducedRef = useRef(false);
+  const mobileRef = useRef(false);
   const widthRef = useRef(0);
   const behaviorRef = useRef<Behavior>("wandering");
   const behaviorStartRef = useRef(0);
@@ -101,6 +102,16 @@ export default function ShibaCompanion({
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
+  // On phones, keep the whole companion (including its speech bubble) inside
+  // the stage. Desktop preserves the existing full-width wandering behavior.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = () => { mobileRef.current = mq.matches; };
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
   // Walking — RAF loop, direct DOM writes so React re-renders stay minimal
   useEffect(() => {
     let x = (widthRef.current || CANVAS_W) / 2;
@@ -149,8 +160,13 @@ export default function ShibaCompanion({
       if (!messageRef.current && !over && !reducedRef.current) {
         if (behavior === "wandering") {
           x += dir * WALK_SPEED * dt;
-          const maxX = Math.max(0, widthRef.current - CANVAS_W);
-          if (x <= 0) { x = 0; dir = 1; }
+          const mobilePadding = 16;
+          const minX = mobileRef.current ? mobilePadding : 0;
+          const companionWidth = mobileRef.current
+            ? (containerRef.current?.offsetWidth ?? CANVAS_W)
+            : CANVAS_W;
+          const maxX = Math.max(minX, widthRef.current - companionWidth - minX);
+          if (x <= minX) { x = minX; dir = 1; }
           else if (x >= maxX) { x = maxX; dir = -1; }
         } else if (behavior === "sniffing") {
           // Gentle forward dip: sine wave, 0.6 Hz, ±2px
@@ -202,7 +218,7 @@ export default function ShibaCompanion({
   return (
     <div
       ref={stageRef}
-      className="relative w-full overflow-visible"
+      className="relative w-full overflow-hidden md:overflow-visible"
       style={{ height: STAGE_H }}
     >
       <div
