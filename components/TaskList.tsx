@@ -73,8 +73,8 @@ export default function TaskList({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
   const [showCompleted, setShowCompleted] = useState(true);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [subtaskDraft, setSubtaskDraft] = useState("");
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const [editingSubId, setEditingSubId] = useState<string | null>(null);
   const [editingSubText, setEditingSubText] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
@@ -150,9 +150,10 @@ export default function TaskList({
   const displaySig =
     tasks.map((t) => t.id).join("|") + (dragId ? `|${dragId}@${dropIdx}` : "");
 
-  // Subtask order of the open task + drag position — drives the subtask FLIP effect.
-  const expandedSubSig = (tasks.find((t) => t.id === expandedId)?.subtasks ?? [])
-    .map((s) => s.id)
+  // Subtask order of open tasks + drag position — drives the subtask FLIP effect.
+  const expandedSubSig = tasks
+    .filter((t) => expandedIds.has(t.id))
+    .map((t) => `${t.id}:${(t.subtasks ?? []).map((s) => s.id).join(",")}`)
     .join("|");
   const subDisplaySig =
     expandedSubSig + (subDragId ? `|${subDragId}@${subDropIdx}` : "");
@@ -191,7 +192,12 @@ export default function TaskList({
     );
 
     if (willComplete) {
-      if (expandedId === id) setExpandedId(null);
+      setExpandedIds((cur) => {
+        if (!cur.has(id)) return cur;
+        const nextIds = new Set(cur);
+        nextIds.delete(id);
+        return nextIds;
+      });
       const el = itemRefs.current.get(id);
       const section = sectionRef.current;
       if (el && section) {
@@ -219,6 +225,17 @@ export default function TaskList({
 
   function remove(id: string) {
     setTasks(tasks.filter((t) => t.id !== id));
+    setExpandedIds((cur) => {
+      if (!cur.has(id)) return cur;
+      const next = new Set(cur);
+      next.delete(id);
+      return next;
+    });
+    setSubtaskDrafts((cur) => {
+      if (!(id in cur)) return cur;
+      const { [id]: _, ...rest } = cur;
+      return rest;
+    });
   }
 
   /** Shallow-merge a patch into one task. */
@@ -261,8 +278,12 @@ export default function TaskList({
   }
 
   function toggleExpand(id: string) {
-    setExpandedId((cur) => (cur === id ? null : id));
-    setSubtaskDraft("");
+    setExpandedIds((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
     setEditingSubId(null);
   }
 
@@ -271,11 +292,11 @@ export default function TaskList({
   }
 
   function addSubtask(taskId: string) {
-    const text = subtaskDraft.trim();
+    const text = (subtaskDrafts[taskId] ?? "").trim();
     if (!text) return;
     const sub: Subtask = { id: newId(), title: text, done: false };
     updateSubtasks(taskId, (subs) => [...subs, sub]);
-    setSubtaskDraft("");
+    setSubtaskDrafts((cur) => ({ ...cur, [taskId]: "" }));
   }
 
   function toggleSubtask(taskId: string, subId: string) {
@@ -734,7 +755,7 @@ export default function TaskList({
     const hasDetail = subs.length > 0 || !!t.notes?.trim();
     // Completed tasks can expand too, but only to view their detail (read-only).
     const canExpand = !t.done || hasDetail;
-    const isExpanded = expandedId === t.id && canExpand;
+    const isExpanded = expandedIds.has(t.id) && canExpand;
 
     // While a subtask of this task is dragging, drop it from the list and show a gap.
     const subDragging = subDragId !== null && subDragTaskId === t.id;
@@ -784,23 +805,6 @@ export default function TaskList({
           toggleExpand(t.id);
         }}
       >
-      <div className="flex w-4 shrink-0 items-center justify-center">
-        {canExpand && (
-          <button
-            onClick={() => toggleExpand(t.id)}
-            aria-expanded={isExpanded}
-            aria-label={isExpanded ? "Hide details" : "Show details"}
-            title="Details"
-            className={`text-stone-400 transition-opacity hover:text-stone-600 ${
-              hasDetail || isExpanded
-                ? "opacity-100"
-                : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
-            }`}
-          >
-            <Chevron open={isExpanded} />
-          </button>
-        )}
-      </div>
       <CheckCircle
         done={t.done}
         size="md"
@@ -881,7 +885,7 @@ export default function TaskList({
           <div className="overflow-hidden">
             <div
               inert={!isExpanded}
-              className={`flex flex-col gap-2 pt-2 pl-8 pr-1 transition-opacity duration-200 ${
+              className={`flex flex-col gap-2 pt-2 pl-7 pr-1 transition-opacity duration-200 ${
                 isExpanded ? "opacity-100" : "opacity-0"
               }`}
             >
@@ -935,8 +939,10 @@ export default function TaskList({
               +
             </span>
             <input
-              value={subtaskDraft}
-              onChange={(e) => setSubtaskDraft(e.target.value)}
+              value={subtaskDrafts[t.id] ?? ""}
+              onChange={(e) =>
+                setSubtaskDrafts((cur) => ({ ...cur, [t.id]: e.target.value }))
+              }
               onKeyDown={(e) => {
                 if (e.key === "Enter") addSubtask(t.id);
               }}
