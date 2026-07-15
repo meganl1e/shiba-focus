@@ -774,7 +774,7 @@ export default function TaskList({
             else if (e.key === "Escape") cancelEditSub();
           }}
           onBlur={() => commitEditSub(taskId)}
-          className="min-w-0 flex-1 rounded-md border border-[var(--accent-border)] bg-white px-1.5 py-0.5 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
+          className="min-w-0 flex-1 rounded-md border border-[var(--accent-border)] bg-white px-1.5 py-0.5 text-base text-stone-700 outline-none focus:border-[var(--accent-muted)] sm:text-sm"
         />
       ) : (
         <div className="min-w-0 flex-1">
@@ -877,7 +877,7 @@ export default function TaskList({
             else if (e.key === "Escape") cancelEdit();
           }}
           onBlur={commitEdit}
-          className="min-w-0 flex-1 rounded-lg border border-[var(--accent-border)] bg-white px-2 py-1 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
+          className="min-w-0 flex-1 rounded-lg border border-[var(--accent-border)] bg-white px-2 py-1 text-base text-stone-700 outline-none focus:border-[var(--accent-muted)] sm:text-sm"
         />
       ) : (
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -969,7 +969,7 @@ export default function TaskList({
             }}
             placeholder="Notes…"
             rows={2}
-            className="w-full resize-none overflow-hidden rounded-lg border border-[var(--accent-border)] bg-white px-2 py-1 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
+            className="w-full resize-none overflow-hidden rounded-lg border border-[var(--accent-border)] bg-white px-2 py-1 text-base text-stone-700 outline-none focus:border-[var(--accent-muted)] sm:text-sm"
           />
 
           {subs.length > 0 && (
@@ -1005,7 +1005,7 @@ export default function TaskList({
                 if (e.key === "Enter") addSubtask(t.id);
               }}
               placeholder="Add subtask"
-              className="min-w-0 flex-1 rounded-md border border-transparent bg-white/70 px-1.5 py-0.5 text-sm text-stone-700 outline-none focus:border-[var(--accent-border)]"
+              className="min-w-0 flex-1 rounded-md border border-transparent bg-white/70 px-1.5 py-0.5 text-base text-stone-700 outline-none focus:border-[var(--accent-border)] sm:text-sm"
             />
             <button
               onClick={() => addSubtask(t.id)}
@@ -1048,7 +1048,7 @@ export default function TaskList({
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") addTask(); }}
           placeholder="What are you working on?"
-          className="min-w-0 flex-1 rounded-full border border-[var(--accent-border)] bg-white px-4 py-2 text-sm text-stone-700 outline-none focus:border-[var(--accent-muted)]"
+          className="min-w-0 flex-1 rounded-full border border-[var(--accent-border)] bg-white px-4 py-2 text-base text-stone-700 outline-none focus:border-[var(--accent-muted)] sm:text-sm"
         />
         <button
           onClick={addTask}
