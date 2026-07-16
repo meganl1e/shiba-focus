@@ -42,17 +42,17 @@ A local-only web app: a cute **pixel-art Shiba Inu companion** ("Mochi") that ke
 
 ## The Shiba pixel art
 
-`lib/shibaSprites.ts` currently defines a 32×32 sprite drawn **procedurally**
-into RGBA buffers (no production image assets). Layered pixel primitives build
-the tail, side-facing body, legs, front-readable head, outline, facial features,
-and expression effects. Coat palettes drive the red, cream, and black variants.
+`lib/shibaSprites.ts` defines Mochi as a 64×64 RGBA sprite generated from
+code-encoded pixels (no production image assets). The approved side-facing
+body, curled tail, legs, front-readable head, expressions, idle loop, and walk
+loop are generated for red, cream, and black coat variants.
 
-- Exports include `SPRITE_SIZE`, `COATS`, `getFrames()`, `buildWagFrame()`,
-  `FRAME_MS`, and `bobOffset()`.
+- Exports include `SPRITE_SIZE`, `COATS`, `getFrames()`, `getWalkFrames()`,
+  `FRAME_MS`, `WALK_FRAME_MS`, and `bobOffset()`.
 - Expressions: `idle`, `focused`, `happy`, `celebrating`, `sleepy`.
-- **To edit current production art:** change palettes or drawing coordinates in
-  `lib/shibaSprites.ts`. Do not replace the procedural pipeline with bundled
-  reference images.
+- **To edit current production art:** change the code-encoded pixel data,
+  palettes, or frame edits in `lib/shibaSprites.ts`. Do not replace the
+  procedural pipeline with bundled reference images.
 
 ### Pixel-art direction
 
@@ -72,9 +72,9 @@ For Mochi, preserve the established pose language: the torso faces sideways,
 the head attaches at one end of the body, the curled tail sits at the opposite
 end, the legs read beneath the torso, and the face may turn toward the viewer.
 
-The existing 32×32 sprite is legacy production art. Do not silently upscale it
-to 64×64. A migration requires a true redraw, coordinated renderer updates,
-visual approval, lint, and a production build.
+The 64×64 renderer is production artwork. Future sprite migrations still
+require a true redraw, coordinated renderer updates, visual approval, lint,
+and a production build.
 
 ### Pixel-art workflow and references
 

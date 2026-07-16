@@ -2,15 +2,53 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Expression, Coat } from "@/types";
-import { getFrames, SPRITE_SIZE, FRAME_MS, bobOffset } from "@/lib/shibaSprites";
+import {
+  getFrames,
+  getWalkFrames,
+  SPRITE_SIZE,
+  FRAME_MS,
+  WALK_FRAME_MS,
+  WALK_CYCLE_FRAMES,
+  WALK_CYCLE_ADVANCE_PX,
+  bobOffset,
+} from "@/lib/shibaSprites";
 
-const SCALE = 3;
-const CANVAS_W = SPRITE_SIZE * SCALE;    // 96px
-const MAX_BOB_PX = 3 * SCALE;            // 9px headroom for upward bobs
-const CANVAS_H = CANVAS_W + MAX_BOB_PX;  // 105px
-const WALK_SPEED = 45; // canvas px / second
+// Desired on-screen size of the sprite (CSS px). The backing store is snapped
+// to a whole-pixel multiple in *device* pixels so the art stays perfectly crisp
+// at any devicePixelRatio (e.g. Windows 125%/150% display scaling).
+const TARGET_CSS_PX = 100;
 const BUBBLE_HEADROOM = 96; // reserved space above the dog for the speech bubble
-const STAGE_H = CANVAS_H + BUBBLE_HEADROOM; // band height: dog at bottom, bubble above
+
+/** CSS px/sec so one full foot cycle covers exactly WALK_CYCLE_ADVANCE_PX source pixels. */
+function walkSpeedCss(cssW: number): number {
+  const cycleSec = (WALK_CYCLE_FRAMES * WALK_FRAME_MS) / 1000;
+  // Slightly above pure stride match so the walk reads as purposeful without skating.
+  return ((WALK_CYCLE_ADVANCE_PX * 1.5) * (cssW / SPRITE_SIZE)) / cycleSec;
+}
+
+type RenderMetrics = {
+  deviceScale: number; // integer source→device pixel scale
+  backingW: number;    // canvas backing store width (device px)
+  backingH: number;    // canvas backing store height (device px), incl. bob headroom
+  bobDevice: number;   // upward-bob headroom (device px) = 1 source pixel
+  cssW: number;        // canvas display width (CSS px)
+  cssH: number;        // canvas display height (CSS px)
+};
+
+function computeMetrics(dpr: number): RenderMetrics {
+  const deviceScale = Math.max(1, Math.round((TARGET_CSS_PX * dpr) / SPRITE_SIZE));
+  const backingW = SPRITE_SIZE * deviceScale;
+  const bobDevice = deviceScale; // headroom for a 1px upward bob
+  const backingH = backingW + bobDevice;
+  return {
+    deviceScale,
+    backingW,
+    backingH,
+    bobDevice,
+    cssW: backingW / dpr,
+    cssH: backingH / dpr,
+  };
+}
 
 export default function ShibaCompanion({
   expression,
@@ -40,9 +78,19 @@ export default function ShibaCompanion({
   const widthRef = useRef(0);
   const behaviorRef = useRef<Behavior>("wandering");
   const behaviorStartRef = useRef(0);
-  const behaviorEndRef = useRef(Infinity);
+  // 0 → pickBehavior runs on the first RAF tick so resting/sniffing can occur.
+  const behaviorEndRef = useRef(0);
   const [frameIndex, setFrameIndex] = useState(0);
+  const [walking, setWalking] = useState(true);
   const [petBurst, setPetBurst] = useState(0); // bump to replay the heart burst
+  const [metrics, setMetrics] = useState<RenderMetrics>(() => computeMetrics(1));
+  const cssWRef = useRef(metrics.cssW);
+  const walkSpeedRef = useRef(walkSpeedCss(metrics.cssW));
+  const walkingRef = useRef(true);
+  useEffect(() => {
+    cssWRef.current = metrics.cssW;
+    walkSpeedRef.current = walkSpeedCss(metrics.cssW);
+  }, [metrics]);
 
   function handlePet() {
     setPetBurst((b) => b + 1);
@@ -51,6 +99,16 @@ export default function ShibaCompanion({
 
   useEffect(() => { messageRef.current = message; }, [message]);
   useEffect(() => setFrameIndex(0), [expression, coat]);
+
+  // Keep the backing store snapped to whole device pixels. devicePixelRatio can
+  // change when the window moves between monitors or the browser zoom changes,
+  // both of which fire "resize".
+  useEffect(() => {
+    const update = () => setMetrics(computeMetrics(window.devicePixelRatio || 1));
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
 
   // Track the stage band's width so the dog turns around at its edges (not the
   // viewport's). Measure immediately so the first frame has a real width.
@@ -66,13 +124,13 @@ export default function ShibaCompanion({
 
   // Sprite animation frames
   useEffect(() => {
-    const frames = getFrames(coat, expression);
+    const frames = walking ? getWalkFrames(coat) : getFrames(coat, expression);
     const id = setInterval(
       () => setFrameIndex((i) => (i + 1) % frames.length),
-      FRAME_MS[expression],
+      walking ? WALK_FRAME_MS : FRAME_MS[expression],
     );
     return () => clearInterval(id);
-  }, [expression, coat]);
+  }, [expression, coat, walking]);
 
   // Track the pointer globally so we can tell when it's over the (moving) dog.
   // This works even as he walks under a still cursor — plain :hover /
@@ -114,7 +172,7 @@ export default function ShibaCompanion({
 
   // Walking — RAF loop, direct DOM writes so React re-renders stay minimal
   useEffect(() => {
-    let x = (widthRef.current || CANVAS_W) / 2;
+    let x = (widthRef.current || cssWRef.current) / 2;
     let dir: 1 | -1 = 1;
     let last = performance.now();
     let rafId: number;
@@ -130,6 +188,12 @@ export default function ShibaCompanion({
       behaviorRef.current      = next;
       behaviorStartRef.current = now;
       behaviorEndRef.current   = now + duration;
+    }
+
+    function syncWalking(shouldWalk: boolean) {
+      if (walkingRef.current === shouldWalk) return;
+      walkingRef.current = shouldWalk;
+      setWalking(shouldWalk);
     }
 
     const step = (now: number) => {
@@ -156,15 +220,19 @@ export default function ShibaCompanion({
 
       // Movement and sniff bob — suppressed while speaking, hovered, or reduced motion.
       const behavior = behaviorRef.current;
+      const canMove = !messageRef.current && !over && !reducedRef.current;
+      // Feet only cycle while the body is actually translating — never while paused.
+      syncWalking(canMove && behavior === "wandering");
+
       let sniffY = 0;
-      if (!messageRef.current && !over && !reducedRef.current) {
+      if (canMove) {
         if (behavior === "wandering") {
-          x += dir * WALK_SPEED * dt;
+          x += dir * walkSpeedRef.current * dt;
           const mobilePadding = 16;
           const minX = mobileRef.current ? mobilePadding : 0;
           const companionWidth = mobileRef.current
-            ? (containerRef.current?.offsetWidth ?? CANVAS_W)
-            : CANVAS_W;
+            ? (containerRef.current?.offsetWidth ?? cssWRef.current)
+            : cssWRef.current;
           const maxX = Math.max(minX, widthRef.current - companionWidth - minX);
           if (x <= minX) { x = minX; dir = 1; }
           else if (x >= maxX) { x = maxX; dir = -1; }
@@ -198,11 +266,12 @@ export default function ShibaCompanion({
     if (!canvas || !ctx) return;
 
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.clearRect(0, 0, metrics.backingW, metrics.backingH);
 
-    const frames = getFrames(coat, expression);
+    const frames = walking ? getWalkFrames(coat) : getFrames(coat, expression);
     const buf = frames[frameIndex % frames.length];
-    const bob = bobOffset(expression, frameIndex) * SCALE;
+    // Bob only while standing still (idle/rest/reactions). Never while walking.
+    const bob = walking ? 0 : bobOffset(expression, frameIndex) * metrics.deviceScale;
 
     const off = document.createElement("canvas");
     off.width = SPRITE_SIZE;
@@ -212,14 +281,16 @@ export default function ShibaCompanion({
     imageData.data.set(buf);
     offCtx.putImageData(imageData, 0, 0);
 
-    ctx.drawImage(off, 0, MAX_BOB_PX + bob, CANVAS_W, CANVAS_W);
-  }, [expression, frameIndex, coat]);
+    // Integer upscale into the device-pixel backing store → nearest-neighbor
+    // crisp. CSS then maps backing px 1:1 to device px (cssW * dpr === backingW).
+    ctx.drawImage(off, 0, metrics.bobDevice + bob, metrics.backingW, metrics.backingW);
+  }, [expression, frameIndex, coat, walking, metrics]);
 
   return (
     <div
       ref={stageRef}
       className="relative w-full overflow-hidden md:overflow-visible"
-      style={{ height: STAGE_H }}
+      style={{ height: metrics.cssH + BUBBLE_HEADROOM }}
     >
       <div
         ref={containerRef}
@@ -235,10 +306,10 @@ export default function ShibaCompanion({
         >
           <canvas
             ref={canvasRef}
-            width={CANVAS_W}
-            height={CANVAS_H}
+            width={metrics.backingW}
+            height={metrics.backingH}
             className="[image-rendering:pixelated]"
-            style={{ width: CANVAS_W, height: CANVAS_H }}
+            style={{ width: metrics.cssW, height: metrics.cssH }}
             aria-hidden="true"
           />
           {petBurst > 0 && <Hearts key={petBurst} />}

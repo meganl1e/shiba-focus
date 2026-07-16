@@ -1,42 +1,36 @@
-// Pixel-art Shiba, procedurally drawn into RGBA buffers — no image assets.
-// Ported from sprite-lab/sprite-core.js. Body/outline/face are layered;
-// each coat palette drives all color choices.
+// Production 64×64 Shiba frames encoded from the user's authorized original
+// artwork. No reference image is loaded at runtime.
 
-import type { Expression, Coat } from "@/types";
+import type { Coat, Expression } from "@/types";
 
-export const SPRITE_SIZE = 32;
-const S = SPRITE_SIZE;
+export const SPRITE_SIZE = 64;
 
-type RGB = number[];
+type Pixel = readonly [number, number, number, number];
+type Frame = Pixel[][];
+type Palette = {
+  outline: Pixel;
+  coat: Pixel;
+  cream: Pixel;
+  blush: Pixel;
+  tongue: Pixel;
+  sparkle: Pixel;
+};
 
-interface Palette {
-  coat: RGB;
-  coatSh: RGB;
-  cream: RGB;
-  creamSh: RGB;
-  dark: RGB;
-  outline: RGB;
-  accent: RGB;
-}
+const TRANSPARENT: Pixel = [0, 0, 0, 0];
+const PALE_GOLD: Pixel = [255, 239, 174, 255];
 
 const PALETTES: Record<Coat, Palette> = {
   red: {
-    coat: [233, 158, 86], coatSh: [212, 128, 62],
-    cream: [250, 233, 206], creamSh: [231, 208, 176],
-    dark: [60, 44, 34], outline: [60, 44, 34],
-    accent: [235, 95, 82],
+    outline: [139, 62, 32, 255], coat: [234, 166, 95, 255], cream: [243, 227, 192, 255],
+    blush: [226, 122, 108, 255], tongue: [210, 92, 92, 255], sparkle: [255, 214, 91, 255],
   },
   cream: {
-    coat: [240, 218, 180], coatSh: [221, 193, 150],
-    cream: [253, 245, 230], creamSh: [236, 222, 198],
-    dark: [98, 74, 56], outline: [120, 92, 68],
-    accent: [220, 110, 100],
+    outline: [120, 92, 68, 255], coat: [240, 218, 180, 255], cream: [253, 245, 230, 255],
+    blush: [220, 110, 100, 255], tongue: [210, 92, 92, 255], sparkle: [255, 214, 91, 255],
   },
   black: {
-    coat: [76, 66, 60], coatSh: [52, 45, 40],
-    cream: [240, 226, 202], creamSh: [216, 198, 168],
-    dark: [30, 26, 24], outline: [38, 31, 27],
-    accent: [220, 100, 90],
+    outline: [38, 31, 27, 255], coat: [76, 66, 60, 255], cream: [240, 226, 202, 255],
+    blush: [220, 100, 90, 255], tongue: [210, 92, 92, 255], sparkle: [255, 214, 91, 255],
   },
 };
 
@@ -46,318 +40,289 @@ export const COATS: Array<{ id: Coat; label: string }> = [
   { id: "black", label: "Black" },
 ];
 
-// ---- pixel primitives (matching sprite-core.js semantics) ----
+// Palette indexes: transparent, outline, original red coat, cream marking.
+const ROWS = [
+  "0:64","0:31 1:1 0:22 1:1 0:9","0:30 1:3 0:20 1:3 0:8","0:28 1:2 2:2 1:2 0:18 1:1 2:2 1:2 0:7",
+  "0:27 1:1 2:6 1:1 0:15 1:2 2:5 1:1 0:6","0:27 1:1 2:3 3:1 2:3 1:1 0:13 1:1 2:4 3:1 2:2 1:1 0:6",
+  "0:26 1:1 2:3 3:4 2:1 1:1 0:13 1:1 2:3 3:2 2:2 1:1 0:6","0:26 1:1 2:3 3:4 2:1 1:1 0:12 1:1 2:3 3:3 2:2 1:1 0:6",
+  "0:26 1:1 2:2 3:5 2:2 1:12 2:3 3:4 2:2 1:1 0:6","0:25 1:1 2:2 3:7 2:1 1:1 2:14 3:4 2:2 1:1 0:6",
+  "0:25 1:1 2:2 3:7 2:18 3:2 2:2 1:1 0:6","0:25 1:1 2:2 3:5 2:21 3:1 2:2 1:1 0:6",
+  "0:25 1:1 2:2 3:4 2:22 3:1 2:2 1:1 0:6","0:25 1:1 2:2 3:3 2:26 1:1 0:6","0:25 1:1 2:2 3:2 2:25 1:3 0:6",
+  "0:25 1:1 2:31 1:1 0:6","0:25 1:1 2:31 1:1 0:6","0:25 1:1 2:31 1:1 0:6","0:24 1:1 2:33 1:1 0:5",
+  "0:24 1:1 2:16 3:2 2:9 3:2 2:4 1:1 0:5","0:24 1:1 2:16 3:2 2:9 3:2 2:4 1:1 0:5",
+  "0:23 1:2 2:16 3:2 2:9 3:2 2:4 1:1 0:5","0:9 1:5 0:8 1:1 2:35 1:1 0:5",
+  "0:7 1:2 3:5 1:2 0:6 1:1 2:16 1:2 2:12 1:2 2:3 1:1 0:5","0:6 1:1 3:9 1:1 0:5 1:1 2:16 1:2 2:12 1:2 2:4 1:1 0:4",
+  "0:5 1:2 3:9 1:1 0:5 1:1 2:16 1:2 2:12 1:2 2:4 1:1 0:4",
+  "0:4 1:1 3:3 2:9 1:1 0:4 1:1 2:8 3:5 2:3 1:2 2:4 3:7 2:1 1:2 2:2 3:2 1:1 0:4",
+  "0:3 1:1 3:3 2:11 1:1 0:3 1:1 2:7 3:7 2:7 3:9 2:2 3:4 1:1 0:4",
+  "0:3 1:1 3:3 2:3 1:2 2:6 1:1 0:3 1:1 2:5 3:20 1:3 3:8 1:1 0:4",
+  "0:2 1:1 3:2 2:4 1:1 2:8 1:1 0:4 1:2 2:3 3:21 1:1 3:9 1:1 0:4",
+  "0:2 1:1 3:2 2:4 1:1 2:8 1:1 0:5 1:1 2:3 3:21 1:1 3:9 1:1 0:4",
+  "0:2 1:1 3:2 2:4 1:1 2:8 1:1 0:5 1:1 2:3 3:21 1:1 3:9 1:1 0:4",
+  "0:2 1:1 3:2 2:4 1:1 2:7 1:9 2:2 3:18 1:3 3:1 1:3 3:5 1:1 0:5",
+  "0:2 1:1 3:2 2:5 1:2 2:4 1:1 2:9 1:1 2:3 3:28 1:1 0:5",
+  "0:2 1:1 3:2 2:7 1:4 2:15 3:26 1:1 0:6","0:2 1:1 3:2 2:7 1:4 2:11 1:3 2:1 3:26 1:1 0:6",
+  "0:3 1:1 3:3 2:27 3:21 1:2 0:7","0:4 1:1 3:3 2:2 1:2 2:25 3:16 1:2 0:9",
+  "0:5 1:2 3:2 1:1 2:29 3:11 1:3 0:11","0:6 1:1 3:2 1:1 2:29 3:11 1:1 0:13",
+  "0:7 1:2 2:27 3:14 1:1 0:13","0:8 1:1 2:26 3:15 1:1 0:13","0:8 1:1 2:26 3:15 1:1 0:13",
+  "0:8 1:1 2:26 3:15 1:1 0:13","0:8 1:1 2:26 3:15 1:1 0:13","0:8 1:1 2:26 3:15 1:1 0:13",
+  "0:8 1:1 2:26 3:15 1:1 0:13","0:8 1:1 2:27 3:13 1:1 0:14","0:8 1:1 2:27 3:13 1:1 0:14",
+  "0:8 1:1 2:28 3:12 1:1 0:14","0:8 1:1 2:28 3:11 1:2 0:14",
+  "0:8 1:1 2:9 1:1 3:2 2:18 3:7 1:2 2:1 1:1 0:14",
+  "0:8 1:1 2:9 1:1 3:11 1:1 2:8 3:6 1:1 2:3 1:1 0:14",
+  "0:8 1:1 2:9 1:1 3:11 1:1 2:8 3:6 1:1 2:3 1:1 0:14",
+  "0:8 1:1 2:8 1:4 3:9 1:1 2:6 1:2 3:4 1:2 2:4 1:1 0:14",
+  "0:8 1:1 2:8 1:1 0:2 1:11 2:6 1:6 2:6 1:1 0:14",
+  "0:8 1:1 2:7 1:1 0:3 1:1 2:6 1:1 0:2 1:1 2:6 1:2 0:2 1:1 2:7 1:1 0:14",
+  "0:8 1:1 2:7 1:1 0:3 1:1 2:6 1:1 0:2 1:1 2:6 1:2 0:2 1:1 2:7 1:1 0:14",
+  "0:8 1:1 2:7 1:1 0:3 1:1 2:6 1:1 0:2 1:1 2:6 1:2 0:2 1:1 2:7 1:1 0:14",
+  "0:8 1:1 3:7 1:1 0:4 1:1 3:5 1:1 0:2 1:1 3:6 1:2 0:2 1:2 3:6 1:1 0:14",
+  "0:9 1:1 3:6 1:1 0:5 1:5 0:4 1:1 3:5 1:2 0:4 1:1 3:5 1:1 0:14",
+  "0:10 1:6 0:16 1:5 0:7 1:5 0:15","0:11 1:5 0:16 1:5 0:7 1:5 0:15","0:64",
+] as const;
 
-function setPx(buf: Uint8ClampedArray, x: number, y: number, rgb: RGB, a = 255): void {
-  x |= 0; y |= 0;
-  if (x < 0 || y < 0 || x >= S || y >= S || a <= 0) return;
-  const i = (y * S + x) * 4;
-  if (a >= 255) {
-    buf[i] = rgb[0]; buf[i + 1] = rgb[1]; buf[i + 2] = rgb[2]; buf[i + 3] = 255;
+function cloneFrame(frame: Frame): Frame {
+  return frame.map((row) => row.map((pixel) => [...pixel] as Pixel));
+}
+
+function setPixel(frame: Frame, x: number, y: number, color: Pixel): void {
+  if (x >= 0 && x < SPRITE_SIZE && y >= 0 && y < SPRITE_SIZE) frame[y][x] = color;
+}
+
+function fillRect(frame: Frame, x: number, y: number, width: number, height: number, color: Pixel): void {
+  for (let py = y; py < y + height; py += 1)
+    for (let px = x; px < x + width; px += 1) setPixel(frame, px, py, color);
+}
+
+function decodeBase(coat: Coat): Frame {
+  const palette = PALETTES[coat];
+  return ROWS.map((row) => row.split(" ").flatMap((run) => {
+    const [index, length] = run.split(":").map(Number);
+    const color = index === 1 ? palette.outline : index === 2 ? palette.coat : index === 3 ? palette.cream : TRANSPARENT;
+    return Array.from({ length }, () => color);
+  }));
+}
+
+function clearEyes(frame: Frame, palette: Palette): void {
+  fillRect(frame, 39, 23, 2, 4, palette.coat);
+  fillRect(frame, 53, 23, 2, 4, palette.coat);
+}
+
+function restoreNoseStem(frame: Frame, palette: Palette): void {
+  fillRect(frame, 48, 28, 3, 1, palette.outline);
+  setPixel(frame, 49, 29, palette.outline);
+  setPixel(frame, 49, 30, palette.outline);
+  setPixel(frame, 49, 31, palette.outline);
+}
+
+function applyExpression(frame: Frame, expression: Exclude<Expression, "idle">, palette: Palette): void {
+  if (expression === "focused") {
+    clearEyes(frame, palette);
+    fillRect(frame, 38, 25, 4, 1, palette.outline);
+    fillRect(frame, 52, 25, 4, 1, palette.outline);
+    restoreNoseStem(frame, palette);
     return;
   }
-  const af = a / 255, ia = 1 - af;
-  buf[i]     = Math.round(rgb[0] * af + buf[i]     * ia);
-  buf[i + 1] = Math.round(rgb[1] * af + buf[i + 1] * ia);
-  buf[i + 2] = Math.round(rgb[2] * af + buf[i + 2] * ia);
-  buf[i + 3] = Math.max(buf[i + 3], Math.round(a + buf[i + 3] * ia));
-}
 
-function clearPx(buf: Uint8ClampedArray, x: number, y: number): void {
-  x |= 0; y |= 0;
-  if (x < 0 || y < 0 || x >= S || y >= S) return;
-  buf[(y * S + x) * 4 + 3] = 0;
-}
+  clearEyes(frame, palette);
+  for (const x of [46, 47, 48, 50, 51, 52]) setPixel(frame, x, 32, palette.cream);
+  restoreNoseStem(frame, palette);
 
-function fillRect(buf: Uint8ClampedArray, x: number, y: number, w: number, h: number, rgb: RGB): void {
-  for (let yy = y; yy < y + h; yy++)
-    for (let xx = x; xx < x + w; xx++)
-      setPx(buf, xx, yy, rgb);
-}
-
-function fillEllipse(buf: Uint8ClampedArray, cx: number, cy: number, rx: number, ry: number, rgb: RGB): void {
-  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)
-    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
-      const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
-      if (dx * dx + dy * dy <= 1) setPx(buf, x, y, rgb);
+  if (expression === "happy" || expression === "celebrating") {
+    for (const [x, y] of [
+      [37, 25], [38, 24], [39, 23], [40, 23], [41, 24], [42, 25],
+      [51, 25], [52, 24], [53, 23], [54, 23], [55, 24], [56, 25],
+    ]) setPixel(frame, x, y, palette.outline);
+    setPixel(frame, 47, 32, palette.outline); setPixel(frame, 48, 32, palette.outline);
+    setPixel(frame, 50, 32, palette.outline); setPixel(frame, 51, 32, palette.outline);
+    setPixel(frame, 37, 29, palette.blush); setPixel(frame, 58, 29, palette.blush);
+    if (expression === "celebrating") {
+      setPixel(frame, 48, 32, palette.tongue); setPixel(frame, 49, 32, palette.tongue); setPixel(frame, 50, 32, palette.tongue);
     }
-}
-
-function clearEllipse(buf: Uint8ClampedArray, cx: number, cy: number, rx: number, ry: number): void {
-  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)
-    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
-      const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
-      if (dx * dx + dy * dy <= 1) clearPx(buf, x, y);
-    }
-}
-
-// Recolor coat→cream within an ellipse, following the silhouette exactly.
-function recolor(buf: Uint8ClampedArray, cx: number, cy: number, rx: number, ry: number, from: RGB, to: RGB): void {
-  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)
-    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
-      const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
-      if (dx * dx + dy * dy > 1) continue;
-      const i = (y * S + x) * 4;
-      if (buf[i + 3] > 0
-          && Math.abs(buf[i]     - from[0]) < 12
-          && Math.abs(buf[i + 1] - from[1]) < 12
-          && Math.abs(buf[i + 2] - from[2]) < 12)
-        setPx(buf, x, y, to);
-    }
-}
-
-// 4-connectivity (diagonal-connected) thin outline.
-function addOutline(buf: Uint8ClampedArray, rgb: RGB): void {
-  const a = new Uint8Array(S * S);
-  for (let p = 0; p < S * S; p++) a[p] = buf[p * 4 + 3] > 0 ? 1 : 0;
-  const N: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      if (a[y * S + x]) continue;
-      for (const [dx, dy] of N) {
-        const nx = x + dx, ny = y + dy;
-        if (nx >= 0 && ny >= 0 && nx < S && ny < S && a[ny * S + nx]) {
-          setPx(buf, x, y, rgb);
-          break;
-        }
-      }
-    }
-}
-
-// ---- pose: side-body, front-facing head ----
-
-interface TailCoords {
-  pts: readonly [number, number, number][];
-  cream: readonly [number, number];
-  hole: readonly [number, number];
-}
-
-// Default resting tail position.
-const TAIL_DEFAULT: TailCoords = {
-  pts:   [[9,21,2.0],[7,19,2.1],[6,17,2.1],[7,14,2.0],[9,13,1.9],[11,14,1.7],[12,16,1.5],[11,18,1.3]],
-  cream: [12, 14],
-  hole:  [8.5, 17],
-};
-
-// Wag frames: outer base unchanged; only the inner curl tip shifts ±1–2px
-// so the tip wags without the curl mass drifting into the head area.
-const TAIL_WAG: [TailCoords, TailCoords] = [
-  { // phase 0 — tip swings right: upper inner curl +1..+2 right
-    pts:   [[9,21,2.0],[7,19,2.1],[6,17,2.1],[7,14,2.0],[11,13,1.9],[12,14,1.7],[12,16,1.5],[11,18,1.3]],
-    cream: [13,14],
-    hole:  [8.5,17],
-  },
-  { // phase 1 — tip swings left: inner curl -1 left
-    pts:   [[9,21,2.0],[7,19,2.1],[6,17,2.1],[7,14,2.0],[8,13,1.9],[10,14,1.7],[11,16,1.5],[10,18,1.3]],
-    cream: [11,13],
-    hole:  [8.5,17],
-  },
-];
-
-function drawBody(buf: Uint8ClampedArray, P: Palette, tail: TailCoords = TAIL_DEFAULT): void {
-  // Tail — compact Shiba curl toward the body
-  for (const [x, y, r] of tail.pts)
-    fillEllipse(buf, x, y, r, r, P.coat);
-  fillEllipse(buf, tail.cream[0], tail.cream[1], 1.0, 1.0, P.cream);
-  clearEllipse(buf, tail.hole[0], tail.hole[1], 1.3, 1.3);
-
-  // Body — rounder, chunkier, bigger haunches
-  fillEllipse(buf, 9, 21, 5.5, 5.5, P.coat);
-  fillEllipse(buf, 14, 21, 7.5, 5.5, P.coat);
-  fillEllipse(buf, 19, 23, 4.5, 4.5, P.coat);
-  fillEllipse(buf, 19, 18, 4.5, 2.5, P.coat);
-
-  // Cream chest bib + underbelly
-  recolor(buf, 21, 23, 4, 4.5, P.coat, P.cream);
-  recolor(buf, 13, 26.5, 5, 1.5, P.coat, P.cream);
-
-  // Legs — near pair wider; far pair a 1px shadowed sliver behind
-  const leg = (x: number, near: boolean) => {
-    const w = near ? 2 : 1, top = near ? 23 : 24;
-    fillRect(buf, x, top, w, 29 - top, near ? P.coat : P.coatSh);
-    fillRect(buf, x, 27, w, 2, near ? P.cream : P.creamSh);
-  };
-  leg(10, false); leg(8, true);   // rear pair
-  leg(18, false); leg(16, true);  // front pair
-
-  // Head — front-facing, big
-  fillEllipse(buf, 20, 10, 7.5, 7.5, P.coat);
-
-  // Ears — explicit rows for clean pointy triangles
-  for (const [y, a, b] of [[1,25,26],[2,25,26],[3,24,26],[4,24,26],[5,23,26],[6,23,26],[7,22,26],[8,22,26]]) {
-    fillRect(buf, a, y, b - a + 1, 1, P.coat);
-    fillRect(buf, 40 - b, y, b - a + 1, 1, P.coat);
+    return;
   }
 
-  // Cream muzzle
-  fillEllipse(buf, 20, 13, 5.5, 3.2, P.cream);
-
-  // Thin 4-connected outline
-  addOutline(buf, P.outline);
+  fillRect(frame, 38, 25, 4, 1, palette.outline);
+  fillRect(frame, 52, 25, 4, 1, palette.outline);
+  fillRect(frame, 47, 32, 5, 1, palette.outline);
+  fillRect(frame, 57, 16, 4, 1, palette.outline);
+  setPixel(frame, 59, 17, palette.outline); setPixel(frame, 58, 18, palette.outline);
+  fillRect(frame, 57, 19, 4, 1, palette.outline);
 }
-
-// ---- face (drawn after outline so features sit on top) ----
-
-const WHITE = [255, 255, 255];
-const SPARKLE = [255, 220, 60];
-
-function drawFace(buf: Uint8ClampedArray, P: Palette, expr: Expression, blink: boolean): void {
-  // Mayu (eyebrow) spots — cream on coat; near-invisible on cream coat (accepted)
-  fillRect(buf, 15, 6, 2, 1, P.cream);
-  fillRect(buf, 24, 6, 2, 1, P.cream);
-
-  // Eyes — left block x=16-17, right block x=23-24, both at y=8-9
-  if (blink) {
-    fillRect(buf, 16, 9, 2, 1, P.dark);
-    fillRect(buf, 23, 9, 2, 1, P.dark);
-  } else if (expr === "happy" || expr === "celebrating") {
-    // ^^ arcs
-    setPx(buf, 15, 9, P.dark); setPx(buf, 16, 8, P.dark); setPx(buf, 17, 8, P.dark); setPx(buf, 18, 9, P.dark);
-    setPx(buf, 22, 9, P.dark); setPx(buf, 23, 8, P.dark); setPx(buf, 24, 8, P.dark); setPx(buf, 25, 9, P.dark);
-  } else if (expr === "focused") {
-    fillRect(buf, 16, 8, 2, 1, P.dark); setPx(buf, 16, 8, WHITE, 210);
-    fillRect(buf, 23, 8, 2, 1, P.dark); setPx(buf, 23, 8, WHITE, 210);
-  } else if (expr === "sleepy") {
-    fillRect(buf, 16, 9, 2, 1, P.dark); setPx(buf, 15, 8, P.dark); setPx(buf, 18, 8, P.dark);
-    fillRect(buf, 23, 9, 2, 1, P.dark); setPx(buf, 22, 8, P.dark); setPx(buf, 25, 8, P.dark);
-  } else {
-    // idle — round open eyes + glint
-    fillRect(buf, 16, 8, 2, 2, P.dark); setPx(buf, 16, 8, WHITE, 210);
-    fillRect(buf, 23, 8, 2, 2, P.dark); setPx(buf, 23, 8, WHITE, 210);
-  }
-
-  // Nose
-  fillRect(buf, 19, 11, 3, 1, P.dark);
-  setPx(buf, 20, 12, P.dark);
-
-  // Mouth
-  if (expr === "celebrating") {
-    setPx(buf, 19, 13, P.dark); setPx(buf, 20, 13, P.dark); setPx(buf, 21, 13, P.dark);
-    setPx(buf, 19, 14, P.accent); setPx(buf, 20, 14, P.accent); setPx(buf, 21, 14, P.accent);
-  } else if (expr === "sleepy") {
-    fillRect(buf, 19, 13, 3, 1, P.dark);
-  } else {
-    // gentle smile corners
-    setPx(buf, 19, 13, P.dark);
-    setPx(buf, 21, 13, P.dark);
-  }
-
-  // Blush — happy and celebrating
-  if (expr === "happy" || expr === "celebrating") {
-    setPx(buf, 14, 11, P.accent, 170); setPx(buf, 13, 12, P.accent, 120);
-    setPx(buf, 26, 11, P.accent, 170); setPx(buf, 27, 12, P.accent, 120);
-  }
-}
-
-function drawSparkles(buf: Uint8ClampedArray, frame: number): void {
-  const spots = frame === 0 ? [[5,6],[27,8],[6,23]] : [[27,6],[4,10],[26,23]];
-  for (const [x, y] of spots) {
-    setPx(buf, x, y, SPARKLE);
-    setPx(buf, x - 1, y, SPARKLE); setPx(buf, x + 1, y, SPARKLE);
-    setPx(buf, x, y - 1, SPARKLE); setPx(buf, x, y + 1, SPARKLE);
-  }
-}
-
-function drawZ(buf: Uint8ClampedArray, P: Palette, frame: number): void {
-  const x = 25, y = 3 - (frame % 2);
-  fillRect(buf, x, y, 3, 1, P.dark);
-  setPx(buf, x + 1, y + 1, P.dark);
-  fillRect(buf, x, y + 2, 3, 1, P.dark);
-}
-
-// ---- frame cache ----
-
-// Body (coat+outline, no face) is expensive; cache it per coat.
-const _bodyCache = new Map<Coat, Uint8ClampedArray>();
-
-function getBody(coat: Coat): Uint8ClampedArray {
-  const cached = _bodyCache.get(coat);
-  if (cached) return cached;
-  const buf = new Uint8ClampedArray(S * S * 4);
-  drawBody(buf, PALETTES[coat]);
-  _bodyCache.set(coat, buf);
-  return buf;
-}
-
-function buildFrame(
-  coat: Coat,
-  expr: Expression,
-  opts: { blink?: boolean; sparkle?: number; z?: number } = {},
-): Uint8ClampedArray {
-  const buf = getBody(coat).slice();
-  const P = PALETTES[coat];
-  drawFace(buf, P, expr, !!opts.blink);
-  if (opts.sparkle !== undefined) drawSparkles(buf, opts.sparkle);
-  if (opts.z !== undefined) drawZ(buf, P, opts.z);
-  return buf;
-}
-
-const _frameCache = new Map<string, Uint8ClampedArray[]>();
 
 /**
- * Preview-only: renders a single idle frame with the tail rotated ±12°
- * around its base (9, 21) so the wag looks like a side-to-side arc rather
- * than a vertical lift. Review at /preview before wiring into getFrames.
+ * Chunky four-point star sparkle that reads like the drafted celebration
+ * sparkles (thick center + short arms). Up/down/left/right only.
  */
-export function buildWagFrame(coat: Coat, wagPhase: 0 | 1): Uint8ClampedArray {
-  const P = PALETTES[coat];
-  const buf = new Uint8ClampedArray(S * S * 4);
-  drawBody(buf, P, TAIL_WAG[wagPhase]);
-  drawFace(buf, P, "idle", false);
-  return buf;
+function drawStarSparkle(frame: Frame, x: number, y: number, size: number, palette: Palette): void {
+  // Match `scripts/generate-owned-shiba-celebration-draft.mjs` exactly.
+  const s = palette.sparkle;
+
+  // Soft core
+  setPixel(frame, x, y, PALE_GOLD);
+  setPixel(frame, x - 1, y, s);
+  setPixel(frame, x + 1, y, s);
+  setPixel(frame, x, y - 1, s);
+  setPixel(frame, x, y + 1, s);
+  setPixel(frame, x - 1, y - 1, s);
+  setPixel(frame, x + 1, y - 1, s);
+  setPixel(frame, x - 1, y + 1, s);
+  setPixel(frame, x + 1, y + 1, s);
+
+  // Axis points only (no diagonal arms)
+  for (let d = 2; d <= size; d += 1) {
+    setPixel(frame, x, y - d, s);
+    setPixel(frame, x + d, y, s);
+    setPixel(frame, x, y + d, s);
+    setPixel(frame, x - d, y, s);
+  }
 }
 
-export function getFrames(coat: Coat, expr: Expression): Uint8ClampedArray[] {
-  const key = `${coat}:${expr}`;
-  const cached = _frameCache.get(key);
+function applyCelebrationSparkles(frame: Frame, palette: Palette, phase: number): void {
+  // Coordinates copied from the draft generator: bigger, thicker sparkles
+  // spaced in open canvas (no left/right random side clusters).
+  if (phase % 2 === 0) {
+    drawStarSparkle(frame, 8, 12, 4, palette);
+    drawStarSparkle(frame, 56, 10, 4, palette);
+    drawStarSparkle(frame, 42, 5, 3, palette);
+  } else {
+    drawStarSparkle(frame, 11, 8, 3, palette);
+    drawStarSparkle(frame, 54, 15, 4, palette);
+    drawStarSparkle(frame, 47, 6, 3, palette);
+  }
+}
+
+function clearCelebrationLegacySparkles(frame: Frame): void {
+  // Match `clearLegacySparkles()` in the draft generator.
+  for (const [x, y] of [
+    [58, 17],
+    [59, 17],
+    [58, 18],
+    [57, 18],
+    [8, 17],
+    [9, 17],
+    [8, 18],
+    [7, 18],
+  ] as const) {
+    setPixel(frame, x, y, TRANSPARENT);
+  }
+}
+
+function makeBlinkFrame(base: Frame, palette: Palette): Frame {
+  const frame = cloneFrame(base);
+  clearEyes(frame, palette);
+  fillRect(frame, 38, 25, 4, 1, palette.outline);
+  fillRect(frame, 52, 25, 4, 1, palette.outline);
+  return frame;
+}
+
+const WALK_LEGS = [
+  { xMin: 8, xMax: 17, yMin: 56, yMax: 62 },
+  { xMin: 20, xMax: 27, yMin: 56, yMax: 60 },
+  { xMin: 30, xMax: 38, yMin: 56, yMax: 62 },
+  { xMin: 41, xMax: 49, yMin: 56, yMax: 62 },
+];
+
+function makeStrideFrame(base: Frame, offsets: readonly number[]): Frame {
+  const frame = cloneFrame(base);
+  const moved: Array<{ x: number; y: number; pixel: Pixel }> = [];
+  WALK_LEGS.forEach((leg, legIndex) => {
+    for (let y = leg.yMin; y <= leg.yMax; y += 1)
+      for (let x = leg.xMin; x <= leg.xMax; x += 1) {
+        const pixel = base[y][x];
+        if (pixel[3] > 0) moved.push({ x: x + offsets[legIndex], y, pixel });
+        setPixel(frame, x, y, TRANSPARENT);
+      }
+  });
+  moved.forEach(({ x, y, pixel }) => setPixel(frame, x, y, pixel));
+  return frame;
+}
+
+function toBuffer(frame: Frame): Uint8ClampedArray {
+  return Uint8ClampedArray.from(frame.flatMap((row) => row.flatMap((pixel) => [...pixel])));
+}
+
+const frameCache = new Map<string, Uint8ClampedArray[]>();
+
+export function getFrames(coat: Coat, expression: Expression): Uint8ClampedArray[] {
+  const key = `${coat}:${expression}`;
+  const cached = frameCache.get(key);
   if (cached) return cached;
 
-  let frames: Uint8ClampedArray[];
-  if (expr === "idle" || expr === "focused") {
-    frames = [
-      buildFrame(coat, expr),
-      buildFrame(coat, expr),
-      buildFrame(coat, expr),
-      buildFrame(coat, expr, { blink: true }),
-    ];
-  } else if (expr === "happy") {
-    frames = [buildFrame(coat, "happy"), buildFrame(coat, "happy")];
-  } else if (expr === "celebrating") {
-    frames = [
-      buildFrame(coat, "celebrating", { sparkle: 0 }),
-      buildFrame(coat, "celebrating", { sparkle: 1 }),
-    ];
+  const palette = PALETTES[coat];
+  const base = decodeBase(coat);
+  let frames: Frame[];
+  if (expression === "idle") {
+    // Same silhouette all frames; up/down comes from bobOffset in the renderer.
+    frames = [base, base, base, makeBlinkFrame(base, palette)];
+  } else if (expression === "focused") {
+    const focused = cloneFrame(base);
+    applyExpression(focused, "focused", palette);
+    frames = [focused, focused, makeBlinkFrame(focused, palette), focused];
+  } else if (expression === "celebrating") {
+    // 4-frame celebration: bob comes from bobOffset(expression, frameIndex),
+    // while sparkles flicker via phase-specific sparkle placement.
+    frames = [0, 1, 2, 3].map((phase) => {
+      const f = cloneFrame(base);
+      applyExpression(f, "celebrating", palette);
+      clearCelebrationLegacySparkles(f);
+      applyCelebrationSparkles(f, palette, phase);
+      return f;
+    });
   } else {
-    // sleepy
-    frames = [
-      buildFrame(coat, "sleepy", { z: 0 }),
-      buildFrame(coat, "sleepy", { z: 1 }),
-    ];
+    const frame = cloneFrame(base);
+    applyExpression(frame, expression, palette);
+    // Duplicate frames so frameIndex advances and bobOffset can alternate.
+    frames = [frame, frame, frame, frame];
   }
-
-  _frameCache.set(key, frames);
-  return frames;
+  const buffers = frames.map(toBuffer);
+  frameCache.set(key, buffers);
+  return buffers;
 }
 
-// ---- animation metadata (unchanged) ----
+export function getWalkFrames(coat: Coat): Uint8ClampedArray[] {
+  const key = `${coat}:walk`;
+  const cached = frameCache.get(key);
+  if (cached) return cached;
+  const base = decodeBase(coat);
+  const buffers = [
+    base,
+    makeStrideFrame(base, [1, -1, 1, -1]),
+    base,
+    makeStrideFrame(base, [-1, 1, -1, 1]),
+  ].map(toBuffer);
+  frameCache.set(key, buffers);
+  return buffers;
+}
 
 export const FRAME_MS: Record<Expression, number> = {
   idle: 430,
   focused: 480,
-  happy: 200,
-  celebrating: 150,
+  happy: 220,
+  celebrating: 220,
   sleepy: 720,
 };
 
-export function bobOffset(expr: Expression, frameIndex: number): number {
-  switch (expr) {
+export const WALK_FRAME_MS = 140;
+/** Peak ±offset applied to each leg in stride frames. */
+export const WALK_STRIDE_AMPLITUDE = 1;
+/** Frame count in getWalkFrames(). */
+export const WALK_CYCLE_FRAMES = 4;
+/**
+ * Source pixels the body should travel per full walk cycle so planted feet
+ * don't skate: two steps × peak-to-peak leg travel (amplitude → opposite).
+ */
+export const WALK_CYCLE_ADVANCE_PX = WALK_STRIDE_AMPLITUDE * 2 * 2;
+
+/** Whole-source-pixel vertical bob for the renderer (negative = up). */
+export function bobOffset(expression: Expression, frameIndex: number): number {
+  switch (expression) {
     case "happy":
-      return frameIndex % 2 === 0 ? 0 : -2;
     case "celebrating":
-      return frameIndex % 2 === 0 ? -1 : -3;
+      return frameIndex % 2 === 0 ? 0 : -2;
     case "idle":
     case "focused":
-      return frameIndex % 2 === 0 ? 0 : -1;
+      return frameIndex % 2 === 0 ? 0 : -2;
     default:
       return 0;
   }

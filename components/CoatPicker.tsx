@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Coat } from "@/types";
 import { getFrames, COATS, SPRITE_SIZE } from "@/lib/shibaSprites";
 
-const THUMB_SCALE = 2;
-const THUMB = SPRITE_SIZE * THUMB_SCALE; // 64px
+// Desired on-screen thumbnail size (CSS px). The backing store is snapped to a
+// whole-pixel multiple in *device* pixels so the sprite stays crisp under
+// fractional display scaling (e.g. Windows 125%).
+const THUMB_TARGET_CSS_PX = 64;
+
+function thumbMetrics(dpr: number) {
+  const deviceScale = Math.max(1, Math.round((THUMB_TARGET_CSS_PX * dpr) / SPRITE_SIZE));
+  const backing = SPRITE_SIZE * deviceScale;
+  return { backing, css: backing / dpr };
+}
 
 export default function CoatPicker({
   coat,
@@ -41,6 +49,14 @@ function CoatButton({
   onSelect: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [metrics, setMetrics] = useState(() => thumbMetrics(1));
+
+  useEffect(() => {
+    const update = () => setMetrics(thumbMetrics(window.devicePixelRatio || 1));
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -48,7 +64,7 @@ function CoatButton({
     if (!canvas || !ctx) return;
 
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, THUMB, THUMB);
+    ctx.clearRect(0, 0, metrics.backing, metrics.backing);
 
     const buf = getFrames(id, "idle")[0];
     const off = document.createElement("canvas");
@@ -58,8 +74,8 @@ function CoatButton({
     const imageData = offCtx.createImageData(SPRITE_SIZE, SPRITE_SIZE);
     imageData.data.set(buf);
     offCtx.putImageData(imageData, 0, 0);
-    ctx.drawImage(off, 0, 0, THUMB, THUMB);
-  }, [id]);
+    ctx.drawImage(off, 0, 0, metrics.backing, metrics.backing);
+  }, [id, metrics]);
 
   return (
     <button
@@ -72,10 +88,10 @@ function CoatButton({
     >
       <canvas
         ref={canvasRef}
-        width={THUMB}
-        height={THUMB}
+        width={metrics.backing}
+        height={metrics.backing}
         className="[image-rendering:pixelated]"
-        style={{ width: THUMB, height: THUMB }}
+        style={{ width: metrics.css, height: metrics.css }}
         aria-hidden="true"
       />
       <span className="text-xs text-stone-600 font-medium">{label}</span>
