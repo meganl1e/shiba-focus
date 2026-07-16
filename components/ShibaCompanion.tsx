@@ -65,7 +65,7 @@ export default function ShibaCompanion({
   name: string;
   onPet?: () => void;
 }) {
-  type Behavior = "wandering" | "resting" | "sniffing";
+  type Behavior = "wandering" | "resting";
 
   const stageRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -180,11 +180,10 @@ export default function ShibaCompanion({
     // Behavior durations (ms) and weights.
     function pickBehavior(now: number) {
       const roll = Math.random();
-      let next: "wandering" | "resting" | "sniffing";
+      let next: Behavior;
       let duration: number;
-      if (roll < 0.5)      { next = "wandering"; duration = 10000 + Math.random() * 10000; }
-      else if (roll < 0.8) { next = "resting";   duration =  6000 + Math.random() *  6000; }
-      else                 { next = "sniffing";   duration =  3000 + Math.random() *  3000; }
+      if (roll < 0.6) { next = "wandering"; duration = 10000 + Math.random() * 10000; }
+      else            { next = "resting";   duration =  6000 + Math.random() *  6000; }
       behaviorRef.current      = next;
       behaviorStartRef.current = now;
       behaviorEndRef.current   = now + duration;
@@ -218,35 +217,27 @@ export default function ShibaCompanion({
         btn.classList.toggle("pet-glow-on", over);
       }
 
-      // Movement and sniff bob — suppressed while speaking, hovered, or reduced motion.
+      // Movement is suppressed while speaking, hovered, or reduced motion.
       const behavior = behaviorRef.current;
       const canMove = !messageRef.current && !over && !reducedRef.current;
       // Feet only cycle while the body is actually translating — never while paused.
       syncWalking(canMove && behavior === "wandering");
 
-      let sniffY = 0;
-      if (canMove) {
-        if (behavior === "wandering") {
-          x += dir * walkSpeedRef.current * dt;
-          const mobilePadding = 16;
-          const minX = mobileRef.current ? mobilePadding : 0;
-          const companionWidth = mobileRef.current
-            ? (containerRef.current?.offsetWidth ?? cssWRef.current)
-            : cssWRef.current;
-          const maxX = Math.max(minX, widthRef.current - companionWidth - minX);
-          if (x <= minX) { x = minX; dir = 1; }
-          else if (x >= maxX) { x = maxX; dir = -1; }
-        } else if (behavior === "sniffing") {
-          // Gentle forward dip: sine wave, 0.6 Hz, ±2px
-          const t = (now - behaviorStartRef.current) / 1000;
-          sniffY = Math.round(Math.sin(t * Math.PI * 2 * 0.6) * 2);
-        }
-        // resting: no movement, no bob
+      if (canMove && behavior === "wandering") {
+        x += dir * walkSpeedRef.current * dt;
+        const mobilePadding = 16;
+        const minX = mobileRef.current ? mobilePadding : 0;
+        const companionWidth = mobileRef.current
+          ? (containerRef.current?.offsetWidth ?? cssWRef.current)
+          : cssWRef.current;
+        const maxX = Math.max(minX, widthRef.current - companionWidth - minX);
+        if (x <= minX) { x = minX; dir = 1; }
+        else if (x >= maxX) { x = maxX; dir = -1; }
       }
 
       if (containerRef.current) {
         containerRef.current.style.left = `${x}px`;
-        containerRef.current.style.transform = sniffY ? `translateY(${sniffY}px)` : "";
+        containerRef.current.style.transform = "";
       }
       if (canvasRef.current) canvasRef.current.style.transform = `scaleX(${dir})`;
 

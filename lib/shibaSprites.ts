@@ -253,7 +253,7 @@ export function getFrames(coat: Coat, expression: Expression): Uint8ClampedArray
   const base = decodeBase(coat);
   let frames: Frame[];
   if (expression === "idle") {
-    // Same silhouette all frames; up/down comes from bobOffset in the renderer.
+    // Same silhouette all frames; idle should stay grounded when Mochi is quiet.
     frames = [base, base, base, makeBlinkFrame(base, palette)];
   } else if (expression === "focused") {
     const focused = cloneFrame(base);
@@ -320,7 +320,6 @@ export function bobOffset(expression: Expression, frameIndex: number): number {
     case "happy":
     case "celebrating":
       return frameIndex % 2 === 0 ? 0 : -2;
-    case "idle":
     case "focused":
       return frameIndex % 2 === 0 ? 0 : -2;
     default:
