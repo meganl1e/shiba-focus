@@ -24,6 +24,10 @@
 .DS_Store
 *.pem
 
+# non-production art references and review artifacts
+/references/art-direction/
+/art-experiments/
+
 # debug
 npm-debug.log*
 yarn-debug.log*

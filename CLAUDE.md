@@ -30,7 +30,7 @@ A local-only web app: a cute **pixel-art Shiba Inu companion** ("Mochi") that ke
 ## Key files
 
 - `app/page.tsx` — orchestration, companion state, event → API wiring
-- `components/ShibaCompanion.tsx` — renders sprite frames to a `<canvas>` (×8, `imageSmoothingEnabled = false`), cycles animation, draws the speech bubble
+- `components/ShibaCompanion.tsx` — renders sprite frames to a `<canvas>` (×3, `imageSmoothingEnabled = false`), cycles animation, draws the speech bubble
 - `components/FocusTimer.tsx` — Pomodoro timer (15/25/50 presets, Start/Pause/Done/Reset), emits `session_start` / `session_complete` / `break_start`
 - `components/TaskList.tsx` — tasks (add/toggle/delete), confetti + optional chime on completion, emits `task_added` / `task_completed` / `all_tasks_done`
 - `lib/shibaSprites.ts` — **the pixel art** (see below)
@@ -42,11 +42,59 @@ A local-only web app: a cute **pixel-art Shiba Inu companion** ("Mochi") that ke
 
 ## The Shiba pixel art
 
-`lib/shibaSprites.ts` defines a 32×32, palette-indexed sprite drawn **procedurally** (no image assets). A shared `BASE` (head/ears/muzzle/blush/nose/chest) is composed with per-expression eyes/mouth into animation frames.
+`lib/shibaSprites.ts` currently defines a 32×32 sprite drawn **procedurally**
+into RGBA buffers (no production image assets). Layered pixel primitives build
+the tail, side-facing body, legs, front-readable head, outline, facial features,
+and expression effects. Coat palettes drive the red, cream, and black variants.
 
-- Exports: `PALETTE` (index→color), `SPRITE_SIZE`, `SHIBA_FRAMES` (`Record<Expression, Grid[]>`), `FRAME_MS`, `bobOffset()`
-- **To edit the art:** change `PALETTE` colors, or the drawing coordinates in `buildBase()` / `drawEyes()` / `drawMouth()`. Every pixel is here.
+- Exports include `SPRITE_SIZE`, `COATS`, `getFrames()`, `buildWagFrame()`,
+  `FRAME_MS`, and `bobOffset()`.
 - Expressions: `idle`, `focused`, `happy`, `celebrating`, `sleepy`.
+- **To edit current production art:** change palettes or drawing coordinates in
+  `lib/shibaSprites.ts`. Do not replace the procedural pipeline with bundled
+  reference images.
+
+### Pixel-art direction
+
+`docs/pixel-art-animal-style.md` is the source of truth. New animal artwork
+targets a **64×64 logical canvas** with:
+
+- Crisp whole pixels, nearest-neighbor scaling, and no anti-aliasing,
+  gradients, blur, or subpixel transforms.
+- A cozy collectible-mascot feeling, compact chibi proportions, clear
+  silhouettes, and recognizable animal anatomy.
+- Restrained warm palettes, large flat-color regions, one soft shadow family,
+  and a warm animal-color outline instead of harsh black.
+- Sparse, high-contrast faces that remain readable at native size.
+- Balanced poses with unambiguous limb and tail attachments.
+
+For Mochi, preserve the established pose language: the torso faces sideways,
+the head attaches at one end of the body, the curled tail sits at the opposite
+end, the legs read beneath the torso, and the face may turn toward the viewer.
+
+The existing 32×32 sprite is legacy production art. Do not silently upscale it
+to 64×64. A migration requires a true redraw, coordinated renderer updates,
+visual approval, lint, and a production build.
+
+### Pixel-art workflow and references
+
+- Use the project skill at `.cursor/skills/pixel-art-animals/SKILL.md` for
+  animal sprite requests.
+- Generate sprites with code and export review-only PNGs to
+  `art-experiments/`.
+- Work in approval stages: silhouette → palette/markings → face → animation →
+  production integration.
+- Do not modify `lib/shibaSprites.ts`, `components/ShibaCompanion.tsx`, or app
+  behavior until the user explicitly approves production integration.
+- Store references only in ignored `references/art-direction/`; never import,
+  bundle, render, convert, commit, or ship them as product assets.
+- Unless the user explicitly confirms ownership and authorizes reproduction,
+  references are broad inspiration only. Never copy or trace a specific
+  character, silhouette, pose, composition, sprite sheet, stock/game asset, or
+  distinctive artist style.
+- The user owns `references/art-direction/untitled.png` and explicitly
+  authorized its exact reproduction. This permission applies only to that
+  named file.
 
 ## Claude integration (server-side only)
 
